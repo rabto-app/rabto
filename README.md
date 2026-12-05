@@ -1,6 +1,6 @@
-# RABTO — المرحلة 0 (الأساس)
+# RABTO — المرحلة 2 (الصنايعية والاعتماد)
 
-مستودع المنصة الحقيقية. المرحلة دي فيها: هيكل المشروع، سكلتون NestJS شغّال، مخطط قاعدة البيانات كامل مع أول migration، وبيئة تشغيل محلية بأمر واحد. **مفيش أي خدمة مدفوعة، ولا حساب اتعمل، ولا بيانات حقيقية.**
+مستودع المنصة الحقيقية. خلص فيه لحد دلوقتي: هيكل المشروع وسكلتون NestJS شغّال، مخطط قاعدة البيانات كامل مع أول migration، الحسابات والدخول بالأدوار (مرحلة 1)، والتخصصات والمناطق وتسجيل الصنايعية واعتمادهم من الإدارة (مرحلة 2). **مفيش أي خدمة مدفوعة، ولا حساب سحابي، ولا بيانات حقيقية.**
 
 ## المتطلبات
 
@@ -38,7 +38,7 @@ node dist/main.js
 
 ```bash
 curl http://localhost:3000/api/v1/health
-# {"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-0-foundation","db":"up",...}
+# {"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-2-providers","db":"up",...}
 ```
 
 > مهم: في مسار PGlite لازم `pgbouncer=true&connection_limit=1` في `DATABASE_URL`، لأن PGlite اتصال واحد وPrisma بيستخدم prepared statements. مسار Docker مش محتاج الإضافة دي.
@@ -80,6 +80,36 @@ cd apps/api
 ADMIN_PASSWORD='كلمة-سر-قوية' BASE=http://localhost:3000/api/v1 ./scripts/smoke-auth.sh
 ```
 
+## الصنايعية والاعتماد (المرحلة 2)
+
+### التخصصات والمناطق
+
+```bash
+curl http://localhost:3000/api/v1/trades   # 8 تخصصات
+curl http://localhost:3000/api/v1/areas    # 5 مناطق: أبنوب، المعابدة، أسيوط، ديروط، القوصية
+```
+
+المدير فقط يقدر يضيف تخصص أو منطقة: `POST /api/v1/admin/trades` و`POST /api/v1/admin/areas`.
+
+### تسجيل صنايعي
+
+1. الصنايعي يسجّل بـ `POST /api/v1/auth/register` مع `"role":"PROVIDER"` → بيتعمل له ملف بحالة `PENDING` تلقائيًا.
+2. يكمّل ملفه: `PUT /api/v1/providers/me` (نبذة، اسم الورشة، طريقة السعر، التخصصات، المناطق).
+3. المدير يشوف المستنيين: `GET /api/v1/admin/providers/pending`.
+4. المدير يعتمد: `POST /api/v1/admin/providers/:id/approve` → `VERIFIED`، أو يرفض: `POST /api/v1/admin/providers/:id/reject`.
+5. كل اعتماد أو رفض بيتكتب في `audit_logs` (مين عملها، امتى، ومن حالة لإيه، وسبب الرفض).
+
+### الظهور في البحث
+
+- `GET /api/v1/providers?trade=plumbing&area=maabda` — بيرجّع الصنايعية **المعتمدين بس** والحسابات النشطة بس.
+- `GET /api/v1/providers/:id` — ملف عام؛ الصنايعي غير المعتمد أو المرفوض بيرجّع 404.
+- الصنايعي المعلّق (`PENDING`) أو المرفوض (`REJECTED`) مش بيظهر في البحث ولا في الملف العام، حتى لو كمّل بياناته.
+
+```bash
+cd apps/api
+ADMIN_PASSWORD='كلمة-سر-المدير' BASE=http://localhost:3000/api/v1 ./scripts/smoke-phase2.sh
+```
+
 ## الأوامر
 
 | الأمر | الوظيفة |
@@ -91,8 +121,10 @@ ADMIN_PASSWORD='كلمة-سر-قوية' BASE=http://localhost:3000/api/v1 ./scri
 | `node scripts/verify-db.mjs` | فحص المخطط: إنشاء كل الجداول على محرك Postgres والتحقق من العدد |
 | `node scripts/dev-db.mjs` | قاعدة بيانات محلية بدون Docker |
 | `node scripts/seed-admin.mjs` | إنشاء حساب مدير للتطوير |
-| `node scripts/counts.mjs` | عدّ المستخدمين والجلسات |
+| `node scripts/seed-catalog.mjs` | إدخال التخصصات (8) والمناطق (5) |
+| `node scripts/counts.mjs` | عدّ المستخدمين والجلسات وحالات الصنايعية وسجل الإدارة |
 | `./scripts/smoke-auth.sh` | اختبار المصادقة والصلاحيات (21 فحص) |
+| `./scripts/smoke-phase2.sh` | اختبار التسجيل والاعتماد والظهور في البحث (44 فحص) |
 
 ## المخطط
 
@@ -106,6 +138,7 @@ ADMIN_PASSWORD='كلمة-سر-قوية' BASE=http://localhost:3000/api/v1 ./scri
 - [x] مخطط Prisma كامل + migration أولى مطبقة
 - [x] docker-compose (Postgres 16 + Redis + API) وطريقة تشغيل بدون Docker
 - [x] حسابات ودخول: إيميل وكلمة سر، JWT + refresh مع تدوير، أدوار، ورفض على الخادم (المرحلة 1)
+- [x] تخصصات ومناطق + تسجيل صنايعي + اعتماد/رفض من الإدارة + غير المعتمد مش بيظهر في البحث (المرحلة 2)
 - [ ] الطلبات والتوزيع وعرض السعر (المرحلة 3)
 - [ ] الشات والإشعارات (المرحلة 4)
 - [ ] لوحة الإدارة (المرحلة 5)

@@ -1,0 +1,131 @@
+RABTO — المرحلة 2: تسجيل الصنايعية واعتمادهم ومنع غير المعتمد من الظهور في البحث
+date(UTC): 2026-12-05T21:26:33Z
+node: v22.23.5
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 (مفيش Docker في بيئة الاختبار)
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== node scripts/seed-admin.mjs
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+
+=== node scripts/seed-catalog.mjs
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-2-providers","db":"up","uptimeSeconds":1,"time":"2026-12-05T21:26:35.101Z"}
+HTTP 200
+
+=== إنشاء حساب عميل للاختبار (POST /auth/register)
+HTTP 201
+{"user": {"id": "e04bc719-ec91-48d1-84b9-9763a44f849a", "email": "customer1@rabto.local", "name": "عميل تجريبي", "role": "CUSTOMER"}}
+
+=== bash scripts/smoke-phase2.sh
+== 0) دخول المدير والعميل
+PASS  admin login
+PASS  customer login
+== 1) التخصصات والمناطق (مسارات عامة بدون تسجيل دخول)
+PASS  GET /trades (200)
+PASS  trades count (8)
+PASS  GET /areas (200)
+PASS  areas count (5)
+== 2) صنايعي جديد يسجل — المفروض يتعمل له ملف PENDING
+PASS  POST /auth/register (PROVIDER) (201)
+PASS  provider token issued
+PASS  GET /providers/me (200)
+PASS  new profile status (PENDING)
+== 3) قبل الاعتماد: مش ظاهر في البحث العام
+PASS  GET /providers?trade=plumbing&area=maabda (200)
+PASS  search count before approval (0)
+== 4) الصنايعي يكمّل ملفه: نبذة + تخصصات + مناطق
+PASS  PUT /providers/me (200)
+PASS  status still PENDING after profile edit (PENDING)
+PASS  trades saved (2)
+PASS  areas saved (2)
+== 5) لسه مش ظاهر في البحث بعد ما كمّل ملفه
+PASS  search still empty (0)
+== 6) الصنايعي مش مسموح له يشوف قائمة الاعتماد
+PASS  provider -> pending list (403)
+== 7) العميل مش مسموح له يعدّل ملف صنايعي ولا يعتمد حد
+PASS  customer -> PUT /providers/me (403)
+== 8) الإدارة تشوف المعلّقين
+PASS  admin -> pending list (200)
+PASS  pending count (1)
+    pending provider id: a79b6144-6707-4969-90be-0c089883e67a
+PASS  pending id present
+== 9) العميل يحاول يعتمد الصنايعي
+PASS  customer -> approve (403)
+== 10) المدير يعتمد الصنايعي
+PASS  admin -> approve (201)
+PASS  status after approve (VERIFIED)
+== 11) بعد الاعتماد: ظهر في البحث وفي الملف العام
+PASS  search after approval (200)
+PASS  search count after approval (1)
+PASS  provider name (أسطى تجريبي)
+PASS  provider trades in result (2)
+PASS  GET /providers/:id (approved) (200)
+== 12) فلتر تخصص تاني لنفس الصنايعي
+PASS  search electrical/abnub (1)
+PASS  search other trade (0)
+== 13) صنايعي تاني يترفض — يفضل بره البحث
+PASS  register provider3 (201)
+PASS  provider3 profile (200)
+PASS  admin -> reject (201)
+PASS  status after reject (REJECTED)
+== 14) المرفوض مش في البحث ومش بيتفتح
+PASS  search count after reject (1)
+PASS  GET /providers/:id (rejected) (404)
+== 15) الصنايعي مش مسموح له يعتمد نفسه
+PASS  provider -> approve (403)
+== 16) بيانات غلط تترفض
+PASS  unknown trade slug (400)
+PASS  unknown area slug (400)
+PASS  public search works without token (200)
+PASS  approve unknown id (404)
+PASS  GET /providers/:id with bad id (404)
+
+RESULT pass=44 fail=0
+
+=== node scripts/counts.mjs (بعد إيقاف الـ API: PGlite بيسمح باتصال واحد)
+users by role: [["ADMIN",1],["CUSTOMER",1],["PROVIDER",2]]
+sessions: 5 (revoked: 0)
+provider profiles by status: [["REJECTED",1],["VERIFIED",1]]
+audit log: [["provider.approve",1],["provider.reject",1]]
+
+=== audit_logs
+[
+  {
+    "action": "provider.approve",
+    "entity": "provider_profile",
+    "entityId": "a79b6144-6707-4969-90be-0c089883e67a",
+    "meta": {
+      "to": "VERIFIED",
+      "from": "PENDING"
+    }
+  },
+  {
+    "action": "provider.reject",
+    "entity": "provider_profile",
+    "entityId": "605279b0-8620-4c77-8164-b63e8628db93",
+    "meta": {
+      "to": "REJECTED",
+      "from": "PENDING",
+      "reason": "بيانات ناقصة"
+    }
+  }
+]
