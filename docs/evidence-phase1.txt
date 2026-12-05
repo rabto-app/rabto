@@ -1,0 +1,85 @@
+RABTO Phase 1 — accounts, JWT, roles, server-side enforcement
+date: 2026-12-05T21:23:01Z
+node: v22.23.5
+
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+=== GET /health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-0-foundation","db":"up","uptimeSeconds":6,"time":"2026-12-05T21:23:08.308Z"}
+=== smoke suite
+== 1) تسجيل عميل جديد
+PASS  register customer (201)
+== 2) نفس الإيميل تاني
+PASS  duplicate email (409)
+== 3) تسجيل صنايعي جديد
+PASS  register provider (201)
+== 4) بيانات الصنايعي (لازم PENDING)
+PASS  provider me (200)
+PASS  provider role (PROVIDER)
+PASS  provider profile status (PENDING)
+== 5) دخول بكلمة سر غلط
+PASS  login wrong password (401)
+== 6) دخول صح
+PASS  login ok (200)
+== 7) /auth/me بالتوكن
+PASS  me customer (200)
+PASS  me without token (401)
+PASS  me bad token (401)
+== 8) الحماية على الخادم: عميل يحاول يدخل مسار الإدارة
+PASS  customer blocked from admin (403)
+PASS  anonymous blocked from admin (401)
+== 9) دخول المدير
+PASS  admin login (200)
+PASS  admin allowed (200)
+PASS  admin users list (200)
+== 10) تدوير الـ refresh
+PASS  refresh ok (200)
+PASS  old refresh rejected (401)
+== 11) خروج وإبطال الجلسة
+PASS  logout (200)
+PASS  refresh after logout rejected (401)
+== 12) تحقق المدخلات
+PASS  invalid input rejected (400)
+
+RESULT pass=21 fail=0
+=== sample: login response (tokens redacted)
+{
+ "accessToken": "eyJhbGciOiJIUzI1Ni…",
+ "refreshToken": "ZAXjg13Fl2…",
+ "accessExpiresIn": 900,
+ "user": {
+  "id": "61cb66f6-7c16-48c9-9f3d-57125e4369c9",
+  "email": "customer1@rabto.local",
+  "name": "عميل تجريبي",
+  "role": "CUSTOMER"
+ }
+}
+=== sample: customer hitting admin route
+HTTP/1.1 403 Forbidden
+{"message":"مالكش صلاحية الوصول للجزء ده","error":"Forbidden","statusCode":403}
+=== rows in DB
+psql: error: connection to server at "127.0.0.1", port 5433 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+psql: error: connection to server at "127.0.0.1", port 5433 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+=== rows in DB (via Prisma)
+users by role: [["ADMIN",1],["CUSTOMER",1],["PROVIDER",1]]
+sessions: 7 (revoked: 2)
+provider profiles: ["PENDING"]
