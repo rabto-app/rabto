@@ -1,0 +1,155 @@
+RABTO — المرحلة 3: الطلب، التوجيه لصنايعي واحد، عرض السعر، وقبول العميل
+date(UTC): 2026-12-05T21:29:03Z
+node: v22.23.5
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 (مفيش Docker في بيئة الاختبار)
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== node scripts/seed-admin.mjs
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+
+=== node scripts/seed-catalog.mjs
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-3-requests","db":"up","uptimeSeconds":1,"time":"2026-12-05T21:29:05.584Z"}
+HTTP 200
+
+=== إنشاء عميلين للاختبار
+customer1: HTTP 201
+customer2: HTTP 201
+
+=== bash scripts/smoke-phase3.sh
+== 0) تجهيز الحسابات: مدير، عميلين، 3 صنايعية سباكة في المعابدة، ونجار واحد
+PASS  admin login
+PASS  customer1 login
+PASS  customer2 login
+PASS  register p1@rabto.local (201)
+PASS  profile p1@rabto.local (200)
+PASS  approve p1@rabto.local (201)
+PASS  register p2@rabto.local (201)
+PASS  profile p2@rabto.local (200)
+PASS  approve p2@rabto.local (201)
+PASS  register p3@rabto.local (201)
+PASS  profile p3@rabto.local (200)
+PASS  approve p3@rabto.local (201)
+PASS  register p4@rabto.local (201)
+PASS  profile p4@rabto.local (200)
+PASS  approve p4@rabto.local (201)
+== 1) العميل بيعمل طلب سباكة في المعابدة
+PASS  POST /requests (201)
+PASS  request status (SEARCHING)
+PASS  request code (RB-000001)
+PASS  routing matched (True)
+PASS  candidates considered (3 سباكة، النجار مستبعد) (3)
+== 2) الطلب اتوجه لصنايعي واحد بس (مش بث لكل الصنايعية)
+PASS  assignments count (1)
+PASS  routing provider = assignment provider (2b9a0ec7-b426-4f00-86c5-5d7bf69ae61c)
+    assigned provider profile: 2b9a0ec7-b426-4f00-86c5-5d7bf69ae61c
+== 3) باقي الصنايعية مش شايفين الطلب أصلاً
+PASS  غير المخصص يشوف الطلب (404)
+PASS  غير المخصص يعرض سعر (404)
+PASS  نجار (تخصص مختلف) يشوف الطلب (404)
+PASS  بدون توكن (401)
+PASS  الصنايعي يعمل طلب (403)
+== 4) الصنايعي المخصص يعرض سعر 250 جنيه
+PASS  POST offer (201)
+PASS  offer status (PENDING)
+PASS  عرض تاني من نفس الصنايعي (409)
+== 5) العميل بيشوف العرض، وعميل تاني مش بيشوف الطلب
+PASS  customer sees request (200)
+PASS  offers count (1)
+PASS  offer amount (بالسنت) (25000)
+PASS  عميل تاني يشوف الطلب (404)
+PASS  عميل تاني يقبل العرض (404)
+PASS  الصنايعي يقبل عرضه بنفسه (403)
+== 6) العميل يقبل السعر
+PASS  accept offer (201)
+PASS  request status after accept (ACCEPTED)
+PASS  agreed amount (25000)
+PASS  offer status after accept (ACCEPTED)
+PASS  assignment status after accept (ACCEPTED)
+PASS  قبول تاني لنفس العرض (409)
+PASS  عرض جديد بعد القبول (409)
+== 7) صنايعي يرفض → الطلب بيتوجه لصنايعي تاني واحد بس
+PASS  second request (201)
+PASS  decline (201)
+PASS  reroutes (1)
+PASS  re-routing matched (True)
+PASS  الطلب اتحول لصنايعي مختلف
+PASS  assignments count after reroute (2)
+PASS  open assignments after reroute (1)
+PASS  declined assignment kept (DECLINED)
+== 8) كل الصنايعية يرفضوا → الطلب بيفضل مستني ومفيش توجيه
+PASS  third request (201)
+PASS  declines until exhausted (3)
+PASS  routing matched after exhaust (False)
+PASS  candidates after exhaust (0)
+PASS  request still SEARCHING (SEARCHING)
+PASS  assigned provider cleared (None)
+PASS  reroutes total (3)
+PASS  assignments total (3)
+== 9) طلب في منطقة/تخصص مفيهمش صنايعي
+PASS  request with no providers (201)
+PASS  no match (False)
+PASS  candidates 0 (0)
+== 10) العميل يلغي الطلب
+PASS  fourth request (201)
+PASS  عميل تاني يلغي (404)
+PASS  cancel (201)
+PASS  status after cancel (CANCELLED)
+PASS  cancel reason (صلحتها لوحدي)
+PASS  offers rejected on cancel (REJECTED)
+PASS  assignment closed on cancel (DECLINED)
+== 11) بيانات غلط
+PASS  تخصص غلط (400)
+PASS  منطقة غلطة (400)
+PASS  ميعاد ناقص (400)
+PASS  وصف قصير (400)
+PASS  معرّف غلط (404)
+== 12) قوائم الطلبات
+PASS  GET /requests/me (عميل) (200)
+PASS  customer requests count (5)
+PASS  GET /requests/me (صنايعي) (200)
+PASS  provider sees own assignments only (True)
+PASS  GET /requests/me (مدير) (403)
+
+RESULT pass=79 fail=0
+
+=== node scripts/counts.mjs (بعد إيقاف الـ API: PGlite بيسمح باتصال واحد)
+users by role: [["ADMIN",1],["CUSTOMER",2],["PROVIDER",4]]
+sessions: 9 (revoked: 0)
+provider profiles by status: [["VERIFIED",4]]
+audit log: [["provider.approve",4]]
+requests by status: [["SEARCHING",3],["CANCELLED",1],["ACCEPTED",1]]
+assignments by status: [["OFFERED",1],["DECLINED",5],["ACCEPTED",1]]
+offers by status: [["REJECTED",1],["ACCEPTED",1]]
+max open (OFFERED) assignments on a single request: 1  <- لازم تكون 1
+requests (code | status | reroutes | agreed | assignments | offers):
+  RB-000001 | ACCEPTED | 0 | 25000 | 1 | 1
+  RB-000002 | SEARCHING | 1 | - | 2 | 0
+  RB-000003 | SEARCHING | 3 | - | 3 | 0
+  RB-000004 | SEARCHING | 0 | - | 0 | 0
+  RB-000005 | CANCELLED | 0 | - | 1 | 1
+who was offered each request:
+  RB-000001: أسطى سباكة ٢ (ACCEPTED)
+  RB-000002: أسطى سباكة ٢ (DECLINED), أسطى سباكة ٣ (OFFERED)
+  RB-000003: أسطى سباكة ٢ (DECLINED), أسطى سباكة ١ (DECLINED), أسطى سباكة ٣ (DECLINED)
+  RB-000004: مفيش صنايعي مطابق
+  RB-000005: أسطى سباكة ٢ (DECLINED)
