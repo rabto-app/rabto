@@ -1,0 +1,442 @@
+// RABTO — مخطط قاعدة البيانات (المرحلة 0)
+// PostgreSQL 16 · Prisma · كل الحذف ناعم بـ deletedAt
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum ProviderStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PriceMode {
+  FIXED
+  INSPECTION
+}
+
+enum RequestStatus {
+  SEARCHING
+  ACCEPTED
+  ON_WAY
+  WORKING
+  DONE
+  RATED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+enum UploadPurpose {
+  PROBLEM_PHOTO
+  WORK_PHOTO
+  ID_DOCUMENT
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String?    @unique
+  phone        String?    @unique
+  passwordHash String?
+  name         String
+  role         Role       @default(CUSTOMER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  providerProfile ProviderProfile?
+  sessions        Session[]
+  devices         Device[]
+  customerRequests Request[]  @relation("CustomerRequests")
+  assignedRequests Request[]  @relation("AssignedProvider")
+  messages        Message[]
+  ratingsGiven    Rating[]   @relation("RatingAuthor")
+  complaints      Complaint[] @relation("ComplaintAuthor")
+  handledComplaints Complaint[] @relation("ComplaintHandler")
+  notifications   Notification[]
+  permissions     AdminPermission[]
+  auditLogs       AuditLog[]
+  uploads         Upload[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  refreshHash  String
+  userAgent    String?
+  ip           String?
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime @default(now())
+  revokedAt    DateTime?
+  expiresAt    DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model Device {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  fcmToken   String   @unique
+  platform   String   @default("android")
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model Trade {
+  id        String    @id @default(uuid()) @db.Uuid
+  slug      String    @unique
+  nameAr    String
+  shortAr   String?
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  providerTrades ProviderTrade[]
+  requests       Request[]
+
+  @@map("trades")
+}
+
+model Area {
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique
+  nameAr      String
+  centerAr    String?
+  governorateAr String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime?
+
+  providerAreas ProviderArea[]
+  requests      Request[]
+
+  @@map("areas")
+}
+
+model ProviderProfile {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @unique @db.Uuid
+  bio          String?
+  workshopName String?
+  priceMode    PriceMode      @default(FIXED)
+  status       ProviderStatus @default(PENDING)
+  available    Boolean        @default(true)
+  ratingAvg    Float          @default(0)
+  jobsCount    Int            @default(0)
+  approvedById String?        @db.Uuid
+  approvedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  trades  ProviderTrade[]
+  areas   ProviderArea[]
+  offers  Offer[]
+  assignments RequestAssignment[]
+  ratings Rating[]
+
+  @@index([status, available])
+  @@map("provider_profiles")
+}
+
+model ProviderTrade {
+  providerId String @db.Uuid
+  tradeId    String @db.Uuid
+
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  trade    Trade           @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, tradeId])
+  @@map("provider_trades")
+}
+
+model ProviderArea {
+  providerId String @db.Uuid
+  areaId     String @db.Uuid
+
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  area     Area            @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, areaId])
+  @@map("provider_areas")
+}
+
+model Request {
+  id           String        @id @default(uuid()) @db.Uuid
+  code         String        @unique
+  customerId   String        @db.Uuid
+  tradeId      String        @db.Uuid
+  areaId       String        @db.Uuid
+  place        String        @default("home")
+  timing       String        @default("now")
+  scheduledAt  DateTime?
+  note         String
+  status       RequestStatus @default(SEARCHING)
+  assignedProviderId String? @db.Uuid
+  agreedAmount Int?
+  cancelReason String?
+  reroutes     Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  closedAt     DateTime?
+
+  customer  User    @relation("CustomerRequests", fields: [customerId], references: [id])
+  provider  User?   @relation("AssignedProvider", fields: [assignedProviderId], references: [id])
+  trade     Trade   @relation(fields: [tradeId], references: [id])
+  area      Area    @relation(fields: [areaId], references: [id])
+
+  assignments RequestAssignment[]
+  offers      Offer[]
+  messages    Message[]
+  rating      Rating?
+  complaints  Complaint[]
+
+  @@index([status, areaId, tradeId])
+  @@index([customerId, createdAt])
+  @@map("requests")
+}
+
+model RequestAssignment {
+  id          String           @id @default(uuid()) @db.Uuid
+  requestId   String           @db.Uuid
+  providerId  String           @db.Uuid
+  status      AssignmentStatus @default(OFFERED)
+  offeredAt   DateTime         @default(now())
+  respondedAt DateTime?
+  expiresAt   DateTime
+  reason      String?
+
+  request  Request         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, providerId])
+  @@index([providerId, status])
+  @@map("request_assignments")
+}
+
+model Offer {
+  id          String      @id @default(uuid()) @db.Uuid
+  requestId   String      @db.Uuid
+  providerId  String      @db.Uuid
+  amount      Int
+  note        String?
+  etaMinutes  Int?
+  status      OfferStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  respondedAt DateTime?
+
+  request  Request         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, status])
+  @@map("offers")
+}
+
+model Message {
+  id        String    @id @default(uuid()) @db.Uuid
+  requestId String    @db.Uuid
+  senderId  String    @db.Uuid
+  body      String
+  sentAt    DateTime  @default(now())
+  readAt    DateTime?
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  sender  User    @relation(fields: [senderId], references: [id])
+
+  @@index([requestId, sentAt])
+  @@map("messages")
+}
+
+model Rating {
+  id         String   @id @default(uuid()) @db.Uuid
+  requestId  String   @unique @db.Uuid
+  customerId String   @db.Uuid
+  providerId String   @db.Uuid
+  stars      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  request  Request         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  customer User            @relation("RatingAuthor", fields: [customerId], references: [id])
+  provider ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, createdAt])
+  @@map("ratings")
+}
+
+model Complaint {
+  id            String          @id @default(uuid()) @db.Uuid
+  requestId     String          @db.Uuid
+  customerId    String          @db.Uuid
+  subject       String
+  body          String?
+  status        ComplaintStatus @default(OPEN)
+  handledById   String?         @db.Uuid
+  resolutionNote String?
+  createdAt     DateTime        @default(now())
+  closedAt      DateTime?
+
+  request   Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  customer  User    @relation("ComplaintAuthor", fields: [customerId], references: [id])
+  handledBy User?   @relation("ComplaintHandler", fields: [handledById], references: [id])
+
+  @@index([status, createdAt])
+  @@map("complaints")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  kind      String
+  title     String
+  body      String
+  payload   Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AdminPermission {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  permission String
+  grantedById String? @db.Uuid
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permission])
+  @@map("admin_permissions")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @db.Uuid
+  action    String
+  entity    String?
+  entityId  String?
+  ip        String?
+  userAgent String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model Upload {
+  id        String        @id @default(uuid()) @db.Uuid
+  ownerId   String        @db.Uuid
+  key       String        @unique
+  mimeType  String
+  byteSize  Int
+  purpose   UploadPurpose
+  createdAt DateTime      @default(now())
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, purpose])
+  @@map("uploads")
+}
+
+// ——— المرحلة الثانية: RABTO Market ———
+
+model Shop {
+  id        String    @id @default(uuid()) @db.Uuid
+  nameAr    String
+  category  String
+  areaId    String?   @db.Uuid
+  isOpen    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  products Product[]
+  orders   ShopOrder[]
+
+  @@map("shops")
+}
+
+model Product {
+  id        String    @id @default(uuid()) @db.Uuid
+  shopId    String    @db.Uuid
+  nameAr    String
+  priceEgp  Int
+  unit      String?
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@map("products")
+}
+
+model ShopOrder {
+  id        String   @id @default(uuid()) @db.Uuid
+  shopId    String   @db.Uuid
+  customerId String  @db.Uuid
+  status    String   @default("pending")
+  totalEgp  Int?
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status])
+  @@map("shop_orders")
+}

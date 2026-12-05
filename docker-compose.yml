@@ -1,0 +1,40 @@
+# RABTO — بيئة تطوير كاملة محليًا: PostgreSQL + Redis + API
+# التشغيل:  docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rabto
+      POSTGRES_PASSWORD: rabto
+      POSTGRES_DB: rabto
+    ports:
+      - "5433:5432"
+    volumes:
+      - rabto-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rabto -d rabto"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: ./apps/api
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://rabto:rabto@db:5432/rabto?schema=public
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "npx prisma migrate deploy && node dist/main.js"
+
+volumes:
+  rabto-db:

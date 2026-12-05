@@ -1,0 +1,30 @@
+RABTO Phase 0 — local run evidence
+date: 2026-12-05T21:20:46Z
+node: v22.23.5 npm: 10.9.9
+
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-0-foundation","db":"up","uptimeSeconds":7,"time":"2026-12-05T21:20:58.072Z"}
+=== tables
+psql: error: connection to server at "127.0.0.1", port 5433 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+=== nest log (tail)
+[32m[Nest] 1447  - [39m12/05/2026, 11:20:51 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/api/v1/health, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 1447  - [39m12/05/2026, 11:20:51 PM [32m    LOG[39m [38;5;3m[PrismaService] [39m[32mConnected to PostgreSQL[39m
+[32m[Nest] 1447  - [39m12/05/2026, 11:20:51 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +2ms[39m
+RABTO API listening on http://localhost:3000/api/v1
