@@ -116,7 +116,8 @@
 | POST | `/notifications/read-all` | تعليم الكل كمقروء |
 
 أنواع الإشعارات: `request.assigned`، `offer.received`، `offer.accepted`،
-`request.on_way`، `request.working`، `request.done`، `request.cancelled`، `assignment.expired`.
+`request.on_way`، `request.working`، `request.done`، `request.cancelled`، `assignment.expired`،
+`message.received`، `rating.received`.
 كل إشعار فيه `payload` فيه `requestId` وباقي الأرقام المهمة.
 
 > الإشعارات داخل النظام (قاعدة البيانات + لوج الخادم). مفيش Push للموبايل لسه.
@@ -139,6 +140,27 @@
 
 المهمة الدورية بتشغّل نفس الكود كل `SWEEP_INTERVAL_SECONDS` (افتراضيًا 30 ثانية)،
 ومهلة العرض `ASSIGNMENT_TTL_MINUTES` (افتراضيًا 10 دقايق).
+
+## الشات جوه الطلب
+
+| الطريقة | المسار | الوصف |
+| --- | --- | --- |
+| GET | `/requests/:id/messages` | رسايل الطلب (الأقدم الأول)، و`?since=ISO` للجديد بس |
+| POST | `/requests/:id/messages` | إرسال رسالة (`body` من 1 لـ 1000 حرف) |
+| POST | `/requests/:id/messages/read` | تعليم رسايل الطرف التاني كمقروءة |
+
+مين يقدر: العميل صاحب الطلب، والصنايعي اللي له توجيه على الطلب. المدير يقرا بس (POST → 403).
+أي حد تاني → 404. بعد إلغاء الطلب: الكتابة 409 والقراءة شغالة.
+
+## التقييم
+
+| الطريقة | المسار | الوصف |
+| --- | --- | --- |
+| POST | `/requests/:id/rating` | العميل يقيّم بعد `DONE` (`stars` 1-5، `comment` اختياري) |
+| GET | `/providers/:id/ratings` | تقييمات الصنايعي للعرض العام (آخر 20) |
+
+الرد بيرجّع `providerRatingAvg` (المتوسط الجديد) و`ratingsCount` و`previousRatingAvg`.
+تقييم واحد لكل طلب (409 للتاني)، والطلب بيبقى `RATED`، والمتوسط بيدخل في ترتيب التوجيه.
 
 ## الإدارة (ADMIN فقط)
 

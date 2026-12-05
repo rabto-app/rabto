@@ -9,7 +9,9 @@ export type NotificationKind =
     | 'request.working'
     | 'request.done'
     | 'request.cancelled'
-    | 'assignment.expired';
+    | 'assignment.expired'
+    | 'message.received'
+    | 'rating.received';
 
 /**
  * الإشعارات في المرحلة دي:

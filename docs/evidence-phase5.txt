@@ -1,0 +1,147 @@
+RABTO — المرحلة 5: الشات جوه الطلب، والتقييم وأثره على التوجيه
+date(UTC): 2026-12-05T21:33:43Z
+node: v22.23.5
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 (مفيش Docker في بيئة الاختبار)
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== seed admin + catalog
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-5-chat-ratings","db":"up","uptimeSeconds":1,"time":"2026-12-05T21:33:49.508Z"}
+HTTP 200
+
+=== إنشاء عميلين للاختبار
+customer1: HTTP 201
+customer2: HTTP 201
+
+=== bash scripts/smoke-phase5.sh
+== 0) تجهيز الحسابات
+PASS  admin login
+PASS  customer1 login
+PASS  customer2 login
+PASS  register p2@rabto.local (201)
+PASS  profile p2@rabto.local (200)
+PASS  register p1@rabto.local (201)
+PASS  profile p1@rabto.local (200)
+PASS  approve p1 (201)
+PASS  p2 لسه PENDING (PENDING)
+== 1) طلب سباكة في المعابدة (المرشح الوحيد هو الصنايعي المعتمد)
+PASS  create request (201)
+PASS  مرشح واحد (1)
+PASS  التوجيه للصنايعي المعتمد (b439caff-30d9-4bb9-a95a-5cfec95e2d53)
+== 2) الشات جوه الطلب
+PASS  العميل يبعت رسالة (201)
+PASS  الصنايعي يقرا الشات (200)
+PASS  عدد الرسايل (1)
+PASS  المرسل عميل (CUSTOMER)
+PASS  نص الرسالة (السلام عليكم، الخلاط مكسور وعايز حد النهاردة)
+PASS  الصنايعي يرد (201)
+PASS  العميل يقرا الرد (200)
+PASS  عدد الرسايل 2 (2)
+PASS  ترتيب الرسايل (['CUSTOMER', 'PROVIDER'])
+PASS  إشعار للصنايعي بالرسالة (message.received)
+PASS  إشعار للعميل بالرد (message.received)
+== 3) الشات مقفول على طرفي الطلب
+PASS  صنايعي تاني يقرا الشات (404)
+PASS  صنايعي تاني يبعت (404)
+PASS  عميل تاني يقرا الشات (404)
+PASS  بدون توكن (401)
+PASS  المدير يقرا للاطلاع (200)
+PASS  المدير يبعت (403)
+PASS  رسالة فاضية (400)
+PASS  رسالة طويلة (400)
+PASS  تعليم الرسايل مقروءة (201)
+PASS  رسالة العميل اتقرأت (1)
+PASS  فلتر since (200)
+PASS  فلتر since رجّع الرسايل (2)
+== 4) التقييم قبل ما الشغل يخلص مرفوض
+PASS  تقييم قبل DONE (409)
+== 5) الشغل يكمل لحد DONE، والعميل يقيّم 5 نجوم
+PASS  offer on b38aae2b-d22b-460b-b403-714752015621 (201)
+PASS  accept on b38aae2b-d22b-460b-b403-714752015621 (201)
+PASS  on-way b38aae2b-d22b-460b-b403-714752015621 (201)
+PASS  working b38aae2b-d22b-460b-b403-714752015621 (201)
+PASS  done b38aae2b-d22b-460b-b403-714752015621 (201)
+PASS  الصنايعي يقيّم نفسه (403)
+PASS  عميل تاني يقيّم (404)
+PASS  تقييم 0 (400)
+PASS  تقييم 6 (400)
+PASS  تقييم 5 نجوم (201)
+PASS  متوسط الصنايعي (5)
+PASS  عدد التقييمات (1)
+PASS  المتوسط القديم كان 0 (0)
+PASS  تقييم تاني لنفس الطلب (409)
+PASS  حالة الطلب RATED (RATED)
+PASS  إشعار للصنايعي بالتقييم (rating.received)
+PASS  تقييمات الصنايعي عامة (200)
+PASS  عدد التقييمات المعروضة (1)
+PASS  نجوم التقييم (5)
+PASS  تعليق التقييم (شغل نضيف وجاي في الوقت)
+PASS  متوسط التقييم في الملف العام (5)
+== 6) اعتماد الصنايعي التاني، وشغل في أبنوب يتقيّم 2 نجوم
+PASS  approve p2 (201)
+PASS  طلب في أبنوب (201)
+PASS  أبنوب عند الصنايعي التاني بس (161c8a02-ed4d-414d-9761-473912abea54)
+PASS  offer on 6364859c-f28a-4979-99b6-2b6451b30591 (201)
+PASS  accept on 6364859c-f28a-4979-99b6-2b6451b30591 (201)
+PASS  on-way 6364859c-f28a-4979-99b6-2b6451b30591 (201)
+PASS  working 6364859c-f28a-4979-99b6-2b6451b30591 (201)
+PASS  done 6364859c-f28a-4979-99b6-2b6451b30591 (201)
+PASS  تقييم 2 نجوم (201)
+PASS  متوسط الصنايعي التاني (2)
+== 7) التقييم بيأثر على التوجيه
+PASS  طلب جديد في المعابدة (201)
+PASS  مرشحين اتنين (2)
+PASS  التوجيه راح للأعلى تقييم (b439caff-30d9-4bb9-a95a-5cfec95e2d53)
+PASS  اسم الصنايعي المختار (أسطى سباكة ١)
+PASS  البحث العام (200)
+PASS  الأعلى تقييم أول واحد (b439caff-30d9-4bb9-a95a-5cfec95e2d53)
+PASS  ترتيب البحث بالتقييم ([5, 2])
+== 8) الشات بيتقفل لما الطلب يتلغي
+PASS  إلغاء الطلب (201)
+PASS  رسالة بعد الإلغاء (409)
+PASS  القراءة بعد الإلغاء (200)
+
+RESULT pass=77 fail=0
+
+=== حالة قاعدة البيانات (scripts/counts.mjs)
+users by role: [["ADMIN",1],["CUSTOMER",2],["PROVIDER",2]]
+sessions: 7 (revoked: 0)
+provider profiles by status: [["VERIFIED",2]]
+audit log: [["provider.approve",2]]
+requests by status: [["RATED",2],["CANCELLED",1]]
+assignments by status: [["DECLINED",1],["ACCEPTED",2]]
+offers by status: [["ACCEPTED",2]]
+messages: 2 (unread: 1)
+ratings: 2 (avg: 3.5)
+max open (OFFERED) assignments on a single request: 0  <- لازم تكون 1 أو أقل، عمرها ما تزيد عن 1
+requests (code | status | reroutes | agreed | assignments | offers):
+  RB-000001 | RATED | 0 | 25000 | 1 | 1
+  RB-000002 | RATED | 0 | 20000 | 1 | 1
+  RB-000003 | CANCELLED | 0 | - | 1 | 0
+provider profiles (name | rating | jobs | available):
+  أسطى سباكة ١ | 5 | 1 | true
+  أسطى سباكة ٢ | 2 | 1 | true
+who was offered each request:
+  RB-000001: أسطى سباكة ١ (ACCEPTED)
+  RB-000002: أسطى سباكة ٢ (ACCEPTED)
+  RB-000003: أسطى سباكة ١ (DECLINED)

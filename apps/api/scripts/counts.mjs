@@ -9,6 +9,10 @@ const audits = await p.auditLog.groupBy({ by: ['action'], _count: { _all: true }
 const requests = await p.request.groupBy({ by: ['status'], _count: { _all: true } });
 const assignments = await p.requestAssignment.groupBy({ by: ['status'], _count: { _all: true } });
 const offers = await p.offer.groupBy({ by: ['status'], _count: { _all: true } });
+const messagesCount = await p.message.count();
+const unreadMessages = await p.message.count({ where: { readAt: null } });
+const ratingsCount = await p.rating.count();
+const ratingsAgg = await p.rating.aggregate({ _avg: { stars: true } });
 
 console.log('users by role: ' + JSON.stringify(users.map((u) => [u.role, u._count._all])));
 console.log('sessions: ' + sessions + ' (revoked: ' + revoked + ')');
@@ -17,6 +21,8 @@ console.log('audit log: ' + JSON.stringify(audits.map((a) => [a.action, a._count
 console.log('requests by status: ' + JSON.stringify(requests.map((r) => [r.status, r._count._all])));
 console.log('assignments by status: ' + JSON.stringify(assignments.map((a) => [a.status, a._count._all])));
 console.log('offers by status: ' + JSON.stringify(offers.map((o) => [o.status, o._count._all])));
+console.log('messages: ' + messagesCount + ' (unread: ' + unreadMessages + ')');
+console.log('ratings: ' + ratingsCount + ' (avg: ' + (Math.round((ratingsAgg._avg.stars ?? 0) * 100) / 100) + ')');
 
 // أهم رقم في المرحلة 3: مفيش طلب بيبقى مفتوح عنده أكتر من صنايعي واحد في نفس الوقت
 const open = await p.requestAssignment.groupBy({ by: ['requestId'], where: { status: 'OFFERED' }, _count: { _all: true } });
@@ -34,6 +40,16 @@ console.log('requests (code | status | reroutes | agreed | assignments | offers)
 for (const r of rows) {
     console.log(`  ${r.code} | ${r.status} | ${r.reroutes} | ${r.agreedAmount ?? '-'} | ${r._count.assignments} | ${r._count.offers}`);
 }
+// ملفات الصنايعية: التقييم وعدد الشغل
+const profiles = await p.providerProfile.findMany({
+    orderBy: { ratingAvg: 'desc' },
+    select: { ratingAvg: true, jobsCount: true, available: true, user: { select: { name: true } } },
+});
+console.log('provider profiles (name | rating | jobs | available):');
+for (const pr of profiles) {
+    console.log(`  ${pr.user.name} | ${pr.ratingAvg} | ${pr.jobsCount} | ${pr.available}`);
+}
+
 // مين اتوجه له كل طلب — إثبات إن التوجيه فردي مش بث
 const detail = await p.request.findMany({
     orderBy: { createdAt: 'asc' },
