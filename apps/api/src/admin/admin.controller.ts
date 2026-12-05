@@ -6,6 +6,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { AssignmentSweeperService } from '../requests/assignment-sweeper.service';
 import { isUuid } from '../common/utils/uuid';
 
 class RejectDto {
@@ -15,7 +16,10 @@ class RejectDto {
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminController {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly sweeper: AssignmentSweeperService,
+    ) {}
 
     // مسار محمي: بيتأكد إن الحماية على الخادم مش في الواجهة
     @Roles(Role.ADMIN)
@@ -51,6 +55,13 @@ export class AdminController {
             orderBy: { createdAt: 'asc' },
         });
         return { count: rows.length, pending: rows };
+    }
+
+    // تشغيل تقفيل العروض المنتهية فورًا (نفس اللي بيحصل تلقائيًا كل شوية)
+    @Roles(Role.ADMIN)
+    @Post('assignments/sweep')
+    async sweep() {
+        return this.sweeper.runOnce();
     }
 
     // اعتماد صنايعي

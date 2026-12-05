@@ -21,7 +21,7 @@ console.log('offers by status: ' + JSON.stringify(offers.map((o) => [o.status, o
 // أهم رقم في المرحلة 3: مفيش طلب بيبقى مفتوح عنده أكتر من صنايعي واحد في نفس الوقت
 const open = await p.requestAssignment.groupBy({ by: ['requestId'], where: { status: 'OFFERED' }, _count: { _all: true } });
 const maxOpen = open.reduce((m, r) => Math.max(m, r._count._all), 0);
-console.log('max open (OFFERED) assignments on a single request: ' + maxOpen + '  <- لازم تكون 1');
+console.log('max open (OFFERED) assignments on a single request: ' + maxOpen + '  <- لازم تكون 1 أو أقل، عمرها ما تزيد عن 1');
 
 const rows = await p.request.findMany({
     orderBy: { createdAt: 'asc' },

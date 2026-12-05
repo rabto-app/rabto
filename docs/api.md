@@ -107,6 +107,39 @@
 
 `OFFERED` (مستني رد) → `ACCEPTED` (العميل قبل) أو `DECLINED` (رفض/إلغاء) أو `EXPIRED` (مهلة).
 
+## الإشعارات (أي حساب مسجّل)
+
+| الطريقة | المسار | الوصف |
+| --- | --- | --- |
+| GET | `/notifications` | آخر 50 إشعار + `unreadCount` (و`?unread=1` لغير المقروء بس) |
+| POST | `/notifications/:id/read` | تعليم إشعار كمقروء |
+| POST | `/notifications/read-all` | تعليم الكل كمقروء |
+
+أنواع الإشعارات: `request.assigned`، `offer.received`، `offer.accepted`،
+`request.on_way`، `request.working`، `request.done`، `request.cancelled`، `assignment.expired`.
+كل إشعار فيه `payload` فيه `requestId` وباقي الأرقام المهمة.
+
+> الإشعارات داخل النظام (قاعدة البيانات + لوج الخادم). مفيش Push للموبايل لسه.
+
+## حالات التنفيذ (PROVIDER المخصص)
+
+| الطريقة | المسار | الانتقال |
+| --- | --- | --- |
+| POST | `/requests/:id/on-way` | `ACCEPTED` → `ON_WAY` |
+| POST | `/requests/:id/working` | `ON_WAY` → `WORKING` |
+| POST | `/requests/:id/done` | `WORKING` → `DONE` (يسجل `closedAt` ويزود `jobsCount`) |
+
+الترتيب إجباري (409 لو اتقفزت خطوة)، والعميل بيوصله إشعار مع كل خطوة.
+
+## تقفيل العروض المنتهية (ADMIN)
+
+| الطريقة | المسار | الوصف |
+| --- | --- | --- |
+| POST | `/admin/assignments/sweep` | يشغّل التقفيل فورًا ويرجّع `{expired, rerouted}` |
+
+المهمة الدورية بتشغّل نفس الكود كل `SWEEP_INTERVAL_SECONDS` (افتراضيًا 30 ثانية)،
+ومهلة العرض `ASSIGNMENT_TTL_MINUTES` (افتراضيًا 10 دقايق).
+
 ## الإدارة (ADMIN فقط)
 
 | الطريقة | المسار | الوصف |

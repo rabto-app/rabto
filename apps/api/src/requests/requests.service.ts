@@ -6,6 +6,7 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { CancelDto } from './dto/cancel.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
@@ -13,7 +14,7 @@ import { CreateRequestDto } from './dto/create-request.dto';
 import { DeclineDto } from './dto/decline.dto';
 
 // العرض بيفضل مفتوح للصنايعي مدة محددة، وبعدها بيتحسب مرفوض ويتوجه لصنايعي تاني
-const OFFER_TTL_MINUTES = Number(process.env.ASSIGNMENT_TTL_MINUTES || 10);
+const OFFER_TTL_MINUTES = Number(process.env.ASSIGNMENT_TTL_MINUTES ?? 10);
 
 const providerPublic = {
     id: true,
@@ -26,7 +27,10 @@ const providerPublic = {
 
 @Injectable()
 export class RequestsService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly notifications: NotificationsService,
+    ) {}
 
     // ============ إنشاء طلب + توجيهه لصنايعي واحد بس ============
     async create(user: AuthUser, dto: CreateRequestDto) {
@@ -65,16 +69,20 @@ export class RequestsService {
             select: { id: true },
         });
 
-        const routing = await this.routeOne(request.id);
+        const routing = await this.assignOne(request.id);
 
         return this.detail(request.id, user, { routing, trade, area });
     }
 
     // التوجيه: صنايعي واحد بس، أعلى تقييم وأقل شغل مفتوح، ومش بيتكرر على نفس الطلب
-    private async routeOne(requestId: string) {
+    async assignOne(requestId: string) {
         const request = await this.prisma.request.findUniqueOrThrow({
             where: { id: requestId },
-            select: { id: true, tradeId: true, areaId: true },
+            select: {
+                id: true, code: true, tradeId: true, areaId: true,
+                trade: { select: { nameAr: true } },
+                area: { select: { nameAr: true } },
+            },
         });
 
         const candidates = await this.prisma.providerProfile.findMany({
@@ -125,6 +133,15 @@ export class RequestsService {
                 data: { assignedProviderId: chosen.userId },
             }),
         ]);
+
+        // إشعار الصنايعي إن فيه طلب وصله
+        await this.notifications.push(
+            chosen.userId,
+            'request.assigned',
+            'طلب جديد وصلك',
+            `عندك طلب ${request.code} (${request.trade.nameAr} — ${request.area.nameAr}). العرض مفتوح ${OFFER_TTL_MINUTES} دقيقة.`,
+            { requestId, code: request.code, expiresAt },
+        );
 
         return {
             matched: true,
@@ -248,7 +265,7 @@ export class RequestsService {
         ]);
 
         // بنوجّهه لصنايعي تاني واحد بس، مش بنبعت لحد تاني في نفس الوقت
-        const routing = await this.routeOne(request.id);
+        const routing = await this.assignOne(request.id);
         return this.detail(request.id, user, { routing, declinedProviderId: profile.id });
     }
 
@@ -278,6 +295,16 @@ export class RequestsService {
             where: { id: assignment.id },
             data: { respondedAt: new Date() },
         });
+
+        // إشعار العميل إن وصله عرض سعر
+        await this.notifications.push(
+            request.customerId,
+            'offer.received',
+            'عرض سعر جديد',
+            `وصلك عرض بـ ${dto.amount / 100} جنيه على الطلب ${request.code}.`,
+            { requestId: request.id, offerId: offer.id, amount: dto.amount },
+        );
+
         return offer;
     }
 
@@ -326,6 +353,14 @@ export class RequestsService {
             }),
         ]);
 
+        await this.notifications.push(
+            offer.provider.userId,
+            'offer.accepted',
+            'العميل قبل عرضك',
+            `العميل قبل ${offer.amount / 100} جنيه على الطلب. ابدأ المشوار وحدّث حالة الطلب.`,
+            { requestId: request.id, amount: offer.amount },
+        );
+
         return this.detail(request.id, user, { acceptedOfferId: offer.id, agreedAmount: offer.amount });
     }
 
@@ -333,7 +368,7 @@ export class RequestsService {
     async cancel(user: AuthUser, requestId: string, dto: CancelDto) {
         const request = await this.prisma.request.findUnique({
             where: { id: requestId },
-            select: { id: true, customerId: true, status: true },
+            select: { id: true, customerId: true, status: true, assignedProviderId: true },
         });
         if (!request) throw new NotFoundException('الطلب مش موجود');
         if (request.customerId !== user.id) throw new NotFoundException('الطلب مش موجود');
@@ -356,7 +391,65 @@ export class RequestsService {
             }),
         ]);
 
+        if (request.assignedProviderId) {
+            await this.notifications.push(
+                request.assignedProviderId,
+                'request.cancelled',
+                'العميل لغى الطلب',
+                `الطلب اتلغى${dto.reason ? ': ' + dto.reason : '.'}`,
+                { requestId: request.id },
+            );
+        }
+
         return this.detail(request.id, user);
+    }
+
+    // ============ حالات التنفيذ: في الطريق، شغال، خلص ============
+    private async moveStatus(user: AuthUser, requestId: string, from: string[], to: 'ON_WAY' | 'WORKING' | 'DONE') {
+        const { request } = await this.loadAssigned(user, requestId);
+        if (!from.includes(request.status)) {
+            throw new ConflictException(`الطلب مش في الحالة اللي تسمح بالخطوة دي (حالته ${request.status})`);
+        }
+
+        await this.prisma.request.update({
+            where: { id: request.id },
+            data: {
+                status: to,
+                ...(to === 'DONE' ? { closedAt: new Date() } : {}),
+            },
+        });
+
+        if (to === 'DONE') {
+            await this.prisma.providerProfile.updateMany({
+                where: { userId: user.id },
+                data: { jobsCount: { increment: 1 } },
+            });
+        }
+
+        const texts: Record<string, [string, string]> = {
+            ON_WAY: ['الصنايعي في الطريق', 'الصنايعي بدأ المشوار ناحيتك.'],
+            WORKING: ['الصنايعي بدأ الشغل', 'الصنايعي وصل وبدأ ينفذ الخدمة.'],
+            DONE: ['الشغل خلص', 'الصنايعي خلص الخدمة. اتفقوا على السعر قبل كده، والدفع كاش.'],
+        };
+        const [title, body] = texts[to];
+        await this.notifications.push(request.customerId, `request.${to.toLowerCase()}` as any, title, body, {
+            requestId: request.id,
+            status: to,
+        });
+
+        return this.detail(request.id, user);
+    }
+
+    onWay(user: AuthUser, requestId: string) {
+        return this.moveStatus(user, requestId, ['ACCEPTED'], 'ON_WAY');
+    }
+
+    working(user: AuthUser, requestId: string) {
+        return this.moveStatus(user, requestId, ['ON_WAY'], 'WORKING');
+    }
+
+    done(user: AuthUser, requestId: string) {
+        return this.moveStatus(user, requestId, ['WORKING'], 'DONE');
     }
 
     // ============ أدوات داخلية ============
@@ -377,7 +470,7 @@ export class RequestsService {
         if (!isUuid(requestId)) throw new NotFoundException('الطلب مش موجود');
         const request = await this.prisma.request.findUnique({
             where: { id: requestId },
-            select: { id: true, status: true, customerId: true, assignedProviderId: true },
+            select: { id: true, code: true, status: true, customerId: true, assignedProviderId: true },
         });
         if (!request) throw new NotFoundException('الطلب مش موجود');
 
@@ -406,6 +499,7 @@ const listSelect = {
     agreedAmount: true,
     reroutes: true,
     cancelReason: true,
+    closedAt: true,
     createdAt: true,
     assignedProviderId: true,
     customerId: true,
@@ -427,6 +521,7 @@ function shapeRequest(r: any) {
         agreedAmount: r.agreedAmount,
         reroutes: r.reroutes,
         cancelReason: r.cancelReason,
+        closedAt: r.closedAt,
         assignedProviderId: r.assignedProviderId,
         customerId: r.customerId,
         createdAt: r.createdAt,

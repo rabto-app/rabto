@@ -1,0 +1,219 @@
+RABTO — المرحلة 4: الإشعارات، تقفيل العروض المنتهية وإعادة التوجيه، وحالات التنفيذ
+date(UTC): 2026-12-05T21:31:16Z
+node: v22.23.5
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 (مفيش Docker في بيئة الاختبار)
+
+=== الجزء الأول: الإشعارات وحالات التنفيذ (مهلة العرض 10 دقايق زي الإنتاج)
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== seed admin + catalog
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-4-notifications","db":"up","uptimeSeconds":1,"time":"2026-12-05T21:31:22.807Z"}
+HTTP 200
+customer1: HTTP 201
+
+=== bash scripts/smoke-phase4.sh
+== 0) تجهيز: مدير، عميل، صنايعيين سباكة في المعابدة
+PASS  admin login
+PASS  customer login
+PASS  register p1@rabto.local (201)
+PASS  profile p1@rabto.local (200)
+PASS  approve p1@rabto.local (201)
+PASS  register p2@rabto.local (201)
+PASS  profile p2@rabto.local (200)
+PASS  approve p2@rabto.local (201)
+== 1) إشعار الصنايعي لما الطلب يوصله
+PASS  create request (201)
+    الطلب اتوجه لـ: أسطى سباكة ١
+PASS  assigned provider notification kind (request.assigned)
+PASS  assigned provider notification title (طلب جديد وصلك)
+PASS  notification payload has request id (5f910282-30f5-4c69-bed5-2514e382d8fa)
+PASS  other provider has no notification (0)
+PASS  unread count for assigned provider (1)
+PASS  unreadCount field (1)
+== 2) إشعار العميل لما يوصله عرض سعر
+PASS  provider sends offer (201)
+PASS  customer notification kind (offer.received)
+PASS  customer notification body mentions amount (True)
+PASS  customer has unread offer notification (True)
+== 3) الإشعارات مقفولة على صاحبها
+PASS  بدون توكن (401)
+PASS  عميل يعلّم إشعار صنايعي مقروء (201)
+PASS  مفيش تحديث لحساب تاني (0)
+PASS  معرّف إشعار غلط (404)
+== 4) تعليم الإشعارات كمقروءة
+PASS  mark one read (201)
+PASS  updated rows (1)
+PASS  unread after read (0)
+PASS  read all (201)
+PASS  فلتر غير المقروء (0)
+== 5) العميل يقبل العرض → إشعار للصنايعي
+PASS  accept offer (201)
+PASS  request accepted (ACCEPTED)
+PASS  provider notified of acceptance (offer.accepted)
+== 6) حالات التنفيذ: في الطريق → شغال → خلص
+PASS  working قبل on-way (409)
+PASS  العميل يحرك الحالة (403)
+PASS  صنايعي مش مخصص يحرك الحالة (404)
+PASS  on-way (201)
+PASS  status ON_WAY (ON_WAY)
+PASS  customer notified on_way (request.on_way)
+PASS  on-way مرتين (409)
+PASS  working (201)
+PASS  status WORKING (WORKING)
+PASS  customer notified working (request.working)
+PASS  done (201)
+PASS  status DONE (DONE)
+PASS  customer notified done (request.done)
+PASS  closedAt مسجل (True)
+PASS  jobsCount زاد (1)
+PASS  إلغاء بعد ما خلص (409)
+== 7) الإلغاء بيوصل إشعار للصنايعي
+PASS  second request (201)
+PASS  cancel (201)
+PASS  provider notified of cancel (request.cancelled)
+== 8) تقفيل العروض المنتهية: مسار الإدارة
+PASS  admin sweep (201)
+PASS  sweep returns counters (True)
+PASS  مفيش عروض منتهية دلوقتي (0)
+PASS  sweep تاني (201)
+PASS  عميل يشغل التقفيل (403)
+
+RESULT pass=55 fail=0
+
+=== لوج الخادم: الإشعارات
+[Nest] 5598  - 12/05/2026, 11:31:22 PM     LOG [InstanceLoader] NotificationsModule dependencies initialized +0ms
+[Nest] 5598  - 12/05/2026, 11:31:22 PM     LOG [RoutesResolver] NotificationsController {/api/v1/notifications}: +0ms
+[Nest] 5598  - 12/05/2026, 11:31:23 PM     LOG [Notifications] → d60ae305-baa2-46da-9eb7-8e540248619a | request.assigned | طلب جديد وصلك
+[Nest] 5598  - 12/05/2026, 11:31:23 PM     LOG [Notifications] → c6bf1cb0-c40e-4edc-aee8-dc53fb141bc4 | offer.received | عرض سعر جديد
+[Nest] 5598  - 12/05/2026, 11:31:23 PM     LOG [Notifications] → d60ae305-baa2-46da-9eb7-8e540248619a | offer.accepted | العميل قبل عرضك
+[Nest] 5598  - 12/05/2026, 11:31:24 PM     LOG [Notifications] → c6bf1cb0-c40e-4edc-aee8-dc53fb141bc4 | request.on_way | الصنايعي في الطريق
+[Nest] 5598  - 12/05/2026, 11:31:24 PM     LOG [Notifications] → c6bf1cb0-c40e-4edc-aee8-dc53fb141bc4 | request.working | الصنايعي بدأ الشغل
+[Nest] 5598  - 12/05/2026, 11:31:24 PM     LOG [Notifications] → c6bf1cb0-c40e-4edc-aee8-dc53fb141bc4 | request.done | الشغل خلص
+[Nest] 5598  - 12/05/2026, 11:31:24 PM     LOG [Notifications] → d60ae305-baa2-46da-9eb7-8e540248619a | request.assigned | طلب جديد وصلك
+[Nest] 5598  - 12/05/2026, 11:31:24 PM     LOG [Notifications] → d60ae305-baa2-46da-9eb7-8e540248619a | request.cancelled | العميل لغى الطلب
+
+
+================================================================
+=== الجزء التاني: تقفيل العروض المنتهية وإعادة التوجيه تلقائيًا
+=== الخادم اتشغّل بمهلة عرض 3 ثواني (ASSIGNMENT_TTL_MINUTES=0.05) وتقفيل كل ثانيتين (SWEEP_INTERVAL_SECONDS=2)
+=== عشان الاختبار يخلص بسرعة — في الإنتاج الافتراضي 10 دقايق و30 ثانية
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+1 migration found in prisma/migrations
+
+Applying migration `20261205200000_init`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== seed admin + catalog
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-4-notifications","db":"up","uptimeSeconds":1,"time":"2026-12-05T21:31:35.442Z"}
+HTTP 200
+customer1: HTTP 201
+
+=== bash scripts/smoke-phase4-expiry.sh
+== 0) تجهيز: مدير، عميل، 3 صنايعية سباكة في المعابدة
+PASS  admin login
+PASS  customer login
+PASS  register p1@rabto.local (201)
+PASS  profile p1@rabto.local (200)
+PASS  approve p1@rabto.local (201)
+PASS  register p2@rabto.local (201)
+PASS  profile p2@rabto.local (200)
+PASS  approve p2@rabto.local (201)
+PASS  register p3@rabto.local (201)
+PASS  profile p3@rabto.local (200)
+PASS  approve p3@rabto.local (201)
+== 1) طلب جديد — العرض مفتوح 3 ثواني بس في التجربة دي
+PASS  create request (201)
+PASS  matched at first (True)
+PASS  one open assignment at first (1)
+    request: ee169fe5-8fa7-42d4-94fe-f9e63ebf4773
+== 2) نستنى المهلة تعدي — من غير أي أمر يدوي
+PASS  GET request (200)
+PASS  التقفيل التلقائي قفل 1 عرض من غير أي تدخل
+PASS  اتعاد توجيه الطلب تلقائيًا (reroutes=1)
+PASS  مفيش أكتر من عرض مفتوح واحد (1)
+== 3) لحد ما كل المرشحين يخلصوا
+PASS  reroutes = عدد الصنايعية (3)
+PASS  assignments = 3 (3)
+PASS  كلهم EXPIRED (3)
+PASS  مفيش عرض مفتوح (0)
+PASS  الطلب لسه مستني (SEARCHING)
+PASS  مفيش صنايعي مخصص (None)
+== 4) الإشعارات: كل صنايعي وصله الطلب ثم عرف إن المهلة خلصت
+PASS  p1 وصله إشعار طلب
+PASS  p1 وصله إشعار انتهاء المهلة
+PASS  p2 وصله إشعار طلب
+PASS  p2 وصله إشعار انتهاء المهلة
+PASS  p3 وصله إشعار طلب
+PASS  p3 وصله إشعار انتهاء المهلة
+== 5) مسار التقفيل اليدوي للإدارة
+PASS  admin sweep (201)
+PASS  مفيش حاجة منتهية دلوقتي (0)
+PASS  عميل يشغّل التقفيل (403)
+
+RESULT pass=33 fail=0
+
+=== لوج الخادم: التقفيل التلقائي والإشعارات
+[Nest] 5845  - 12/05/2026, 11:31:35 PM     LOG [InstanceLoader] NotificationsModule dependencies initialized +1ms
+[Nest] 5845  - 12/05/2026, 11:31:35 PM     LOG [RoutesResolver] NotificationsController {/api/v1/notifications}: +0ms
+[Nest] 5845  - 12/05/2026, 11:31:35 PM     LOG [Sweeper] التقفيل التلقائي شغال كل 2 ثانية
+[Nest] 5845  - 12/05/2026, 11:31:36 PM     LOG [Notifications] → 8331cfed-66ee-4e06-acec-a73c8ea206d7 | request.assigned | طلب جديد وصلك
+[Nest] 5845  - 12/05/2026, 11:31:39 PM     LOG [Notifications] → 8331cfed-66ee-4e06-acec-a73c8ea206d7 | assignment.expired | مهلة العرض خلصت
+[Nest] 5845  - 12/05/2026, 11:31:39 PM     LOG [Notifications] → c02461d9-dab4-4256-b00e-2fbd90076bbd | request.assigned | طلب جديد وصلك
+[Nest] 5845  - 12/05/2026, 11:31:39 PM     LOG [Sweeper] sweep: 1 عرض منتهي، 1 اتعاد توجيههم
+[Nest] 5845  - 12/05/2026, 11:31:42 PM     LOG [Notifications] → c02461d9-dab4-4256-b00e-2fbd90076bbd | assignment.expired | مهلة العرض خلصت
+[Nest] 5845  - 12/05/2026, 11:31:42 PM     LOG [Notifications] → 29d8b5f3-d484-4ea7-954a-01c04275c89a | request.assigned | طلب جديد وصلك
+[Nest] 5845  - 12/05/2026, 11:31:42 PM     LOG [Sweeper] sweep: 1 عرض منتهي، 1 اتعاد توجيههم
+[Nest] 5845  - 12/05/2026, 11:31:45 PM     LOG [Notifications] → 29d8b5f3-d484-4ea7-954a-01c04275c89a | assignment.expired | مهلة العرض خلصت
+[Nest] 5845  - 12/05/2026, 11:31:45 PM     LOG [Sweeper] sweep: 1 عرض منتهي، 0 اتعاد توجيههم
+
+=== حالة قاعدة البيانات بعد اختبار المهلة (scripts/counts.mjs)
+users by role: [["ADMIN",1],["CUSTOMER",1],["PROVIDER",3]]
+sessions: 6 (revoked: 0)
+provider profiles by status: [["VERIFIED",3]]
+audit log: [["provider.approve",3]]
+requests by status: [["SEARCHING",1]]
+assignments by status: [["EXPIRED",3]]
+offers by status: []
+max open (OFFERED) assignments on a single request: 0  <- لازم تكون 1 أو أقل، عمرها ما تزيد عن 1
+requests (code | status | reroutes | agreed | assignments | offers):
+  RB-000001 | SEARCHING | 3 | - | 3 | 0
+who was offered each request:
+  RB-000001: أسطى سباكة ٣ (EXPIRED), أسطى سباكة ١ (EXPIRED), أسطى سباكة ٢ (EXPIRED)

@@ -60,6 +60,25 @@ export class RequestsController {
         return this.requests.acceptOffer(user, id, offerId);
     }
 
+    // حالات التنفيذ: الصنايعي المخصص بس هو اللي بيحركها
+    @Roles(Role.PROVIDER)
+    @Post(':id/on-way')
+    onWay(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+        return this.requests.onWay(user, id);
+    }
+
+    @Roles(Role.PROVIDER)
+    @Post(':id/working')
+    working(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+        return this.requests.working(user, id);
+    }
+
+    @Roles(Role.PROVIDER)
+    @Post(':id/done')
+    done(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+        return this.requests.done(user, id);
+    }
+
     @Roles(Role.CUSTOMER)
     @Post(':id/cancel')
     cancel(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CancelDto) {
