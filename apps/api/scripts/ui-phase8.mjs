@@ -43,8 +43,11 @@ check('no email field at signup', 0, await a.$$eval('#r-email', (e) => e.length)
 await a.type('#r-pass', 'Passw0rd!23');
 await a.click('#r-next-2');
 await a.waitForSelector('#r-step-3:not([hidden])');
+await a.waitForFunction(() => document.querySelectorAll('input[name=role]').length > 0);
 const roles = await a.$$eval('input[name=role]', (els) => els.map((e) => e.value));
-check('three roles offered', 'CUSTOMER,PROVIDER,SHOP_OWNER', roles.join(','));
+check('customer signup off, two roles offered', 'PROVIDER,SHOP_OWNER', roles.join(','));
+check('no customer radio', 0, roles.filter((r) => r === 'CUSTOMER').length);
+check('provider preselected', true, await a.$eval('input[value=PROVIDER]', (e) => e.checked));
 await shot(a, '02-signup-role-choice');
 await a.evaluate(() => { const r = document.querySelector('input[value=PROVIDER]'); r.click(); });
 await a.click('#r-next-3');

@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { CUSTOMER_SIGNUP_ENABLED } from '../common/signup.config';
 import { isEgyptianMobile, normalizePhone } from '../common/utils/phone';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -44,7 +45,11 @@ export class AuthService {
     }
 
     async register(dto: RegisterDto, meta: { ip?: string; userAgent?: string }) {
-        const role = (['PROVIDER', 'SHOP_OWNER'].includes(dto.role || '') ? dto.role : 'CUSTOMER') as Role;
+        const wanted = dto.role || 'CUSTOMER';
+        if (wanted === 'CUSTOMER' && !CUSTOMER_SIGNUP_ENABLED) {
+            throw new ForbiddenException('تسجيل العملاء مقفول دلوقتي — التسجيل متاح للصنايعية وأصحاب المحلات');
+        }
+        const role = (['PROVIDER', 'SHOP_OWNER'].includes(wanted) ? wanted : 'CUSTOMER') as Role;
         const phone = normalizePhone(dto.phone);
         if (!isEgyptianMobile(phone)) {
             throw new BadRequestException('رقم الموبايل لازم يكون مصري، 11 رقم بيبدأ بـ 01');

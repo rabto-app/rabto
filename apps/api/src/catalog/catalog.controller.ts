@@ -5,6 +5,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { CUSTOMER_SIGNUP_ENABLED, SIGNUP_ROLES } from '../common/signup.config';
 
 class CreateTradeDto {
     @IsString() @MinLength(2) slug!: string;
@@ -22,6 +23,12 @@ class CreateAreaDto {
 @Controller()
 export class CatalogController {
     constructor(private readonly prisma: PrismaService) {}
+
+    // عام: إعدادات التسجيل — التطبيق بيقرأ منها الأدوار المتاحة
+    @Get('signup-config')
+    signupConfig() {
+        return { roles: SIGNUP_ROLES, customerSignup: CUSTOMER_SIGNUP_ENABLED };
+    }
 
     // عام: التخصصات المتاحة
     @Get('trades')

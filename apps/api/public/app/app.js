@@ -144,6 +144,21 @@ function tab(key) {
 }
 
 // ===== المراكز والقرى (المصدر: /areas/tree) =====
+// الأدوار المتاحة في التسجيل بتيجي من السيرفر (مفتاح واحد هناك)
+const ROLE_LABEL = { CUSTOMER: 'عميل بيدور على خدمة', PROVIDER: 'صنايعي بيقدّم خدمة', SHOP_OWNER: 'صاحب محل' };
+let SIGNUP_ROLES = ['PROVIDER', 'SHOP_OWNER'];
+async function loadSignupRoles() {
+  try {
+    const c = await api('/signup-config', { auth: false });
+    if (Array.isArray(c.roles) && c.roles.length) SIGNUP_ROLES = c.roles;
+  } catch { /* لو فشلت، بنكمل بالافتراضي */ }
+  const box = $('#r-roles');
+  if (box) {
+    box.innerHTML = SIGNUP_ROLES.map((r, i) => `<label class="role"><input type="radio" name="role" value="${esc(r)}" ${i === 0 ? 'checked' : ''} /> ${esc(ROLE_LABEL[r] || r)}</label>`).join('');
+    box.querySelectorAll('input[name=role]').forEach((el) => { el.onchange = () => { if (window.__regStep) window.__regStep(3); }; });
+  }
+}
+
 let AREA_TREE = null;
 async function areaTree() {
   if (AREA_TREE) return AREA_TREE;
@@ -676,9 +691,10 @@ function sheet(html) { $('#sheet-body').innerHTML = html; $('#sheet').hidden = f
 function closeSheet() { $('#sheet').hidden = true; $('#sheet-body').innerHTML = ''; }
 
 async function boot() {
-  $('#switch').onclick = () => {
+  $('#switch').onclick = async () => {
     const login = $('#login-form'), reg = $('#register-form');
     login.hidden = !login.hidden; reg.hidden = !reg.hidden;
+    if (!reg.hidden) loadSignupRoles();
     $('#switch').textContent = login.hidden ? 'عندي حساب — دخول' : 'معنديش حساب — أعمل حساب جديد';
   };
   $('#login-form').onsubmit = async (e) => {
@@ -706,6 +722,7 @@ async function boot() {
     if (first) setTimeout(() => first.focus(), 50);
   };
   const regError = (msg) => { $('#r-err').textContent = msg; $('#r-err').hidden = false; };
+  window.__regStep = regStep;
   window.__regReset = () => {
     $('#register-form').reset();
     const note = $('#f-loc-note'); if (note) { note.hidden = true; note.textContent = ''; }
@@ -745,7 +762,6 @@ async function boot() {
     $('#r-shop-box').hidden = r !== 'SHOP_OWNER';
     regStep(4);
   };
-  document.querySelectorAll('input[name=role]').forEach((el) => { el.onchange = () => regStep(3); });
   $('#r-back-2').onclick = () => regStep(1);
   $('#r-back-3').onclick = () => regStep(2);
   $('#r-back-4').onclick = () => regStep(3);
