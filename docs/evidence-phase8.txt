@@ -1,0 +1,104 @@
+RABTO — إثبات المرحلة 8 (تحديث جلسة لوحة الإدارة + تطبيق الأندرويد)
+التاريخ: 6 ديسمبر 2026
+بيئة التشغيل: قاعدة PostgreSQL محلية (PGlite على 127.0.0.1:5433) + نفس ملفات الـ migration بتاعة الإنتاج
+المتصفح: Google Chrome headless (puppeteer-core) — مقاس موبايل 390×844 لعرض 2x
+
+ملاحظة أمانة: مفيش APK اتبني ولا اتشغّل على موبايل حقيقي هنا، لأن البيئة دي مفيهاش
+Android SDK ولا Gradle ولا محاكي. اللي اتجرّب فعلياً هو الواجهة + الـ API على متصفح حقيقي
+بمقاس موبايل. خطوات بناء الـ APK على لابتوبك في apps/android/README.md.
+
+=================== 1) قاعدة البيانات والـ API ===================
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+seed admin : password (shown once): Admin#2026pass
+seed catalog: trades: 8 · areas: 5
+seed demo  : demo password for all demo accounts: Demo#2026pass
+
+=================== 2) الملفات الثابتة للتطبيق ===================
+GET /app/                       200  (index.html)
+GET /app/app.js                 200
+GET /app/app.css                200
+GET /app/manifest.webmanifest   200
+GET /app/icon.svg               200
+GET /app/sw.js                  200
+GET /app/rabto-config.js        200
+
+=================== 3) اختبار التطبيق (متصفح حقيقي، مقاس موبايل) ===================
+الأمر: OUT=/tmp/shots-app node scripts/mobile-e2e.mjs
+saved 01-login.png
+PASS  تسجيل عميل جديد (true)
+saved 02-customer-home.png
+saved 03-new-request.png
+PASS  الطلب اتفتح بعد الإنشاء (true)
+saved 04-request-created.png
+PASS  العميل بعت رسالة (true)
+PASS  الصنايعي داخل على تبويب الشغل (jobs)
+saved 05-provider-jobs.png
+PASS  زرار عرض السعر ظاهر للصنايعي (true)
+saved 06-provider-request.png
+saved 07-provider-offer.png
+PASS  العرض اتبعت (true)
+saved 08-customer-offer.png
+PASS  العميل قبل العرض (true)
+saved 09-provider-working.png
+saved 10-rating.png
+PASS  التقييم اتسجل (true)
+saved 11-shops.png
+saved 12-shop-products.png
+PASS  صفحة المحل فيها منتجات (true)
+console/page errors: none
+
+RESULT pass=9 fail=0
+
+=================== 4) اختبار تجديد جلسة لوحة الإدارة ===================
+الأمر: node scripts/panel-session-test.mjs
+PASS  التوكن متخزن (true)
+PASS  الـ refresh متخزن (true)
+PASS  وقت الانتهاء متسجل (true)
+PASS  جدّد التوكن قبل ما ينتهي (true)
+PASS  اللوحة لسه مفتوحة (true)
+PASS  الصفحة اتحمّلت بعد التجديد (true)
+PASS  401 بيتعالج بالتجديد (true)
+PASS  الطلب اتعاد ونجح (ADMIN)
+PASS  التوكن اتغيّر (true)
+PASS  الطلب فشل بعد فشل التجديد (false)
+PASS  رجع لشاشة الدخول (true)
+
+RESULT pass=11 fail=0
+
+=================== 5) صور الشاشات (موبايل 390×844) ===================
+docs/screenshots/app-01-login.png              شاشة الدخول / حساب جديد
+docs/screenshots/app-02-customer-home.png      طلباتي (عميل جديد)
+docs/screenshots/app-03-new-request.png        فورم طلب خدمة جديدة
+docs/screenshots/app-04-request-created.png    الطلب اتفتح + الشات
+docs/screenshots/app-05-provider-jobs.png      الشغل (صنايعي) — 3 طلبات بحالات مختلفة
+docs/screenshots/app-06-provider-request.png   تفاصيل الطلب عند الصنايعي + زرار "اعرض سعرك"
+docs/screenshots/app-07-provider-offer.png     فورم عرض السعر
+docs/screenshots/app-08-customer-offer.png     العميل شايف العرض + زرار "اقبل السعر"
+docs/screenshots/app-09-provider-working.png   بعد القبول: شغال + زرار "خلصت"
+docs/screenshots/app-10-rating.png             فورم تقييم الصنايعي
+docs/screenshots/app-11-shops.png              دليل المحلات + بحث
+docs/screenshots/app-12-shop-products.png      تفاصيل محل بمنتجاه
+
+=================== 6) الملفات الجديدة/المعدّلة في المرحلة دي ===================
+public/app/index.html            واجهة التطبيق
+public/app/app.css               ستايل عربي RTL + أيقونات SVG
+public/app/app.js                منطق التطبيق (دخول/طلبات/عروض/شات/محلات)
+public/app/manifest.webmanifest  PWA
+public/app/sw.js                 service worker
+public/app/icon.svg              أيقونة التطبيق
+public/app/rabto-config.js       عنوان الـ API (فاضي = نفس الأصل)
+src/main.ts                      تقديم /app من نفس السيرفر
+public/admin/app.js              تجديد الجلسة تلقائي (refresh + retry + رجوع للدخول)
+scripts/mobile-e2e.mjs           اختبار التطبيق على متصفح حقيقي
+scripts/panel-session-test.mjs   اختبار تجديد جلسة اللوحة
+apps/android/*                   غلاف Capacitor + README بناء الـ APK
+docs/android.md                  وصف التطبيق + اللي محتاج موافقة
+
+=================== 7) اللي لسه محتاج حاجة ===================
+1. بناء الـ APK وتشغيله على موبايل حقيقي: على لابتوبك بـ Android Studio (apps/android/README.md).
+   مفيش APK في التسليم لأنه مش ممكن يتبني في البيئة دي.
+2. الإشعارات (Push): محتاجة مشروع Firebase + google-services.json + موافقتك قبل إنشاء أي حساب جوجل.
+3. النشر على Google Play: حساب مطوّر مدفوع — مش هيتم غير بموافقتك.
+4. HTTPS على الدومين قبل ما التطبيق يشتغل على موبايلات برّه شبكة البيت.

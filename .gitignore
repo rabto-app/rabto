@@ -5,3 +5,7 @@ dist/
 .DS_Store
 pgdata/
 apps/api/uploads/
+apps/android/node_modules/
+apps/android/www/
+apps/android/android/
+apps/android/rabto-config.js

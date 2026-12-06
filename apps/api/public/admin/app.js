@@ -1,8 +1,41 @@
 /* لوحة إدارة RABTO — واجهة بتكلم الـ API الحقيقي. مفيش بيانات ثابتة هنا. */
 const API = '/api/v1';
 const TOKEN_KEY = 'rabto_admin_token';
+const REFRESH_KEY = 'rabto_admin_refresh';
+const EXPIRES_KEY = 'rabto_admin_expires';
 
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || null, me: null, route: null, pages: {} };
+const state = {
+  token: sessionStorage.getItem(TOKEN_KEY) || null,
+  refreshToken: sessionStorage.getItem(REFRESH_KEY) || null,
+  expiresAt: Number(sessionStorage.getItem(EXPIRES_KEY) || 0),
+  me: null, route: null, pages: {},
+};
+
+function saveSession(data) {
+  state.token = data.accessToken;
+  state.refreshToken = data.refreshToken;
+  state.expiresAt = Date.now() + (data.accessExpiresIn || 900) * 1000;
+  sessionStorage.setItem(TOKEN_KEY, state.token);
+  sessionStorage.setItem(REFRESH_KEY, state.refreshToken);
+  sessionStorage.setItem(EXPIRES_KEY, String(state.expiresAt));
+}
+
+/** بيجدّد الـ access token بالـ refresh token. بيرجّع true لو نجح. */
+async function refreshSession() {
+  if (!state.refreshToken) return false;
+  try {
+    const res = await fetch(API + '/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: state.refreshToken }),
+    });
+    if (!res.ok) return false;
+    saveSession(await res.json());
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const SECTIONS = [
   { key: 'dashboard',  label: 'لوحة المعلومات', perm: 'reports.view' },
@@ -46,7 +79,11 @@ function toast(msg, kind = '') {
 }
 
 async function api(path, opts = {}) {
-  const { method = 'GET', body, auth = true } = opts;
+  const { method = 'GET', body, auth = true, retried = false } = opts;
+  // قبل أي طلب: لو التوكن قرب ينتهي بنجدده بدل ما الطلب يفشل
+  if (auth && state.refreshToken && state.expiresAt && Date.now() > state.expiresAt - 60000) {
+    await refreshSession();
+  }
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && state.token) headers.Authorization = 'Bearer ' + state.token;
@@ -55,11 +92,16 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
   if (!res.ok) {
+    // 401 مع توكن شغّال: بنجدد مرة واحدة ونعيد الطلب
+    if (res.status === 401 && auth && !retried) {
+      const refreshed = await refreshSession();
+      if (refreshed) return api(path, { ...opts, retried: true });
+      logout();
+    }
     const raw = data && (data.message || data.error);
     const msg = Array.isArray(raw) ? raw.join('، ') : raw || `خطأ ${res.status}`;
     const err = new Error(msg);
     err.status = res.status;
-    if (res.status === 401 && auth) logout();
     throw err;
   }
   return data;
@@ -90,8 +132,7 @@ function ask({ title, label, placeholder = '', required = false, danger = false,
 
 async function login(email, password) {
   const data = await api('/auth/login', { method: 'POST', body: { email, password }, auth: false });
-  state.token = data.accessToken;
-  sessionStorage.setItem(TOKEN_KEY, state.token);
+  saveSession(data);
   await loadMe();
 }
 
@@ -102,8 +143,12 @@ async function loadMe() {
 
 function logout() {
   state.token = null;
+  state.refreshToken = null;
+  state.expiresAt = 0;
   state.me = null;
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_KEY);
+  sessionStorage.removeItem(EXPIRES_KEY);
   $('#app').hidden = true;
   $('#login').hidden = false;
 }
@@ -648,8 +693,13 @@ async function boot() {
   $('#modal-close').onclick = closeModal;
   $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
 
-  if (state.token) {
-    try { await loadMe(); start(); return; } catch { logout(); }
+  if (state.token || state.refreshToken) {
+    try {
+      if (!state.token || Date.now() > state.expiresAt - 60000) {
+        if (!(await refreshSession())) throw new Error('الجلسة انتهت');
+      }
+      await loadMe(); start(); return;
+    } catch { logout(); }
   }
   $('#login').hidden = false;
 }

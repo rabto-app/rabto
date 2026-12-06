@@ -1,0 +1,13 @@
+{
+  "appId": "com.rabto.app",
+  "appName": "RABTO",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

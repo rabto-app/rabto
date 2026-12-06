@@ -1,0 +1,19 @@
+{
+  "name": "rabto-android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "غلاف أندرويد لتطبيق RABTO (Capacitor) — يفتح واجهة /app/ جوه WebView",
+  "scripts": {
+    "copy:web": "node copy-web.mjs",
+    "sync": "npm run copy:web && npx cap sync android",
+    "open": "npx cap open android",
+    "run:android": "npm run sync && npx cap run android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  }
+}
