@@ -68,3 +68,18 @@ textarea{min-height:86px;resize:vertical}
 .shop-logo{width:46px;height:46px;border-radius:12px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
 .price{font-weight:800;color:var(--navy)}
 .empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:14px}
+
+/* خطوات التسجيل */
+.steps{display:flex;gap:6px;justify-content:center;margin:2px 0 6px}
+.steps .dot{width:26px;height:5px;border-radius:99px;background:#dbe3ec}
+.steps .dot.on{background:var(--teal)}
+.lbl{display:block;font-size:12.5px;color:var(--muted);margin-top:8px}
+.hint{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.row2{display:flex;gap:8px;margin-top:10px}
+.row2 .btn{flex:1}
+/* زر الموقع */
+.loc-row{display:flex;gap:8px;align-items:center;margin-top:6px}
+.loc-note{font-size:12.5px;margin-top:6px}
+.loc-note.ok{color:var(--ok)}
+.loc-note.warn{color:#a35b00}
+.btn.loc{background:#e8f1fd;color:#1c5aa6;border:1px solid #cddffb}

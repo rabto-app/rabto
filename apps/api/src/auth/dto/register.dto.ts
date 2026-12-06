@@ -1,4 +1,4 @@
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
     @IsEmail({}, { message: 'اكتب إيميل صحيح' })
@@ -13,6 +13,10 @@ export class RegisterDto {
     @MinLength(2)
     @MaxLength(80)
     name!: string;
+
+    @IsOptional()
+    @Matches(/^\+?[0-9]{8,15}$/, { message: 'رقم الموبايل لازم يكون أرقام بس (8 لـ 15 رقم)' })
+    phone?: string;
 
     @IsOptional()
     @IsIn(['CUSTOMER', 'PROVIDER'], { message: 'نوع الحساب لازم يكون CUSTOMER أو PROVIDER' })

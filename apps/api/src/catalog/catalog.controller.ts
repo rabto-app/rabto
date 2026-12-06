@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { IsOptional, IsString, MinLength } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -31,6 +31,34 @@ export class CatalogController {
             select: { id: true, slug: true, nameAr: true, shortAr: true },
             orderBy: { createdAt: 'asc' },
         });
+    }
+
+    // عام: أقرب منطقة لإحداثيات الموبايل (هافرساين)
+    @Get('areas/nearest')
+    async nearest(@Query('lat') latRaw?: string, @Query('lon') lonRaw?: string) {
+        const lat = Number(latRaw);
+        const lon = Number(lonRaw);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+            throw new BadRequestException('إحداثيات غير صحيحة');
+        }
+        const areas = await this.prisma.area.findMany({
+            where: { active: true, deletedAt: null, lat: { not: null }, lon: { not: null } },
+            select: { id: true, slug: true, nameAr: true, centerAr: true, governorateAr: true, lat: true, lon: true },
+        });
+        if (!areas.length) return { area: null, distanceKm: null, considered: 0 };
+        const toRad = (d: number) => (d * Math.PI) / 180;
+        const dist = (aLat: number, aLon: number) => {
+            const R = 6371;
+            const dLat = toRad(aLat - lat);
+            const dLon = toRad(aLon - lon);
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat)) * Math.cos(toRad(aLat)) * Math.sin(dLon / 2) ** 2;
+            return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+        };
+        const ranked = areas
+            .map((a) => ({ area: a, distanceKm: Math.round(dist(a.lat as number, a.lon as number) * 10) / 10 }))
+            .sort((x, y) => x.distanceKm - y.distanceKm);
+        const best = ranked[0];
+        return { area: best.area, distanceKm: best.distanceKm, considered: ranked.length, alternatives: ranked.slice(1, 3) };
     }
 
     // عام: المناطق المتاحة

@@ -83,8 +83,10 @@ async function doLogin(email, pass) {
   saveSession(data);
 }
 
-async function doRegister(name, email, pass, role) {
-  const data = await api('/auth/register', { method: 'POST', body: { name, email, password: pass, role }, auth: false });
+async function doRegister(name, email, pass, role, phone) {
+  const body = { name, email, password: pass, role };
+  if (phone) body.phone = phone;
+  const data = await api('/auth/register', { method: 'POST', body, auth: false });
   saveSession(data);
 }
 
@@ -166,6 +168,11 @@ async function newRequestForm() {
     <label class="muted">الخدمة</label>
     <select id="f-trade">${tradeList.map((t) => `<option value="${esc(t.slug)}">${esc(t.nameAr)}</option>`).join('')}</select>
     <label class="muted">المنطقة</label>
+    <div class="loc-row">
+      <button class="btn loc" type="button" id="f-loc"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" style="vertical-align:-3px;margin-left:4px"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>استخدم موقعي</button>
+      <span class="muted" id="f-loc-state"></span>
+    </div>
+    <p class="loc-note" id="f-loc-note" hidden></p>
     <select id="f-area">${areaList.map((a) => `<option value="${esc(a.slug)}">${esc(a.nameAr)}</option>`).join('')}</select>
     <label class="muted">المشكلة باختصار</label>
     <textarea id="f-note" placeholder="مثال: حنفية الحمام بتنقط من يومين"></textarea>
@@ -173,6 +180,44 @@ async function newRequestForm() {
     <select id="f-place"><option value="home">البيت</option><option value="workshop">الورشة</option><option value="other">مكان تاني</option></select>
     <button class="btn primary" id="f-send">اطلب دلوقتي</button>
   `);
+  // زر الموقع: بيطلب إذن الموبايل ويختار أقرب منطقة، والقائمة اليدوية تفضل شغالة كبديل
+  $('#f-loc').onclick = () => {
+    const state = $('#f-loc-state'), note = $('#f-loc-note');
+    if (!navigator.geolocation) {
+      note.className = 'loc-note warn'; note.hidden = false;
+      note.textContent = 'المتصفح ده مش بيدعم تحديد الموقع — اختار منطقتك من القائمة.';
+      return;
+    }
+    state.textContent = 'بنجيب موقعك…';
+    note.hidden = true;
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      try {
+        const res = await api(`/areas/nearest?lat=${latitude}&lon=${longitude}`);
+        if (!res.area) {
+          state.textContent = '';
+          note.className = 'loc-note warn'; note.hidden = false;
+          note.textContent = 'مقدرناش نحدد أقرب منطقة — اختار منطقتك من القائمة.';
+          return;
+        }
+        $('#f-area').value = res.area.slug;
+        state.textContent = '';
+        note.className = 'loc-note ok'; note.hidden = false;
+        const distTxt = res.distanceKm == null ? '' : res.distanceKm < 0.5 ? ' — إنت جوه نطاقها' : ` (على بعد ${res.distanceKm} كم)`;
+        note.textContent = `أقرب منطقة لموقعك: ${res.area.nameAr}${distTxt}. لو مش صح اختار غيرها من القائمة.`;
+      } catch (e) {
+        state.textContent = '';
+        note.className = 'loc-note warn'; note.hidden = false;
+        note.textContent = 'حصلت مشكلة في تحديد المنطقة — اختار منطقتك من القائمة.';
+      }
+    }, (err) => {
+      state.textContent = '';
+      note.className = 'loc-note warn'; note.hidden = false;
+      note.textContent = err && err.code === 1
+        ? 'مش مسموح بالموقع — عادي، اختار منطقتك من القائمة.'
+        : 'مقدرناش نجيب موقعك دلوقتي — اختار منطقتك من القائمة.';
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  };
   $('#f-send').onclick = async () => {
     try {
       const created = await api('/requests', { method: 'POST', body: {
@@ -486,11 +531,39 @@ async function boot() {
     try { await doLogin($('#l-email').value.trim(), $('#l-pass').value); showMain(); }
     catch (err) { $('#l-err').textContent = err.message; $('#l-err').hidden = false; }
   };
+  // ===== التسجيل خطوة بخطوة (3 خطوات) =====
+  const regStep = (n) => {
+    for (const i of [1, 2, 3]) $('#r-step-' + i).hidden = i !== n;
+    document.querySelectorAll('#r-steps .dot').forEach((d, i) => d.classList.toggle('on', i < n));
+    $('#r-err').hidden = true;
+    const first = $('#r-step-' + n).querySelector('input');
+    if (first) setTimeout(() => first.focus(), 50);
+  };
+  const regError = (msg) => { $('#r-err').textContent = msg; $('#r-err').hidden = false; };
+  $('#r-next-1').onclick = () => {
+    const name = $('#r-name').value.trim();
+    const email = $('#r-email').value.trim();
+    if (name.length < 2) return regError('اكتب اسمك (حرفين على الأقل)');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return regError('الإيميل مش مظبوط');
+    regStep(2);
+  };
+  $('#r-next-2').onclick = () => {
+    const phone = $('#r-phone').value.replace(/\s+/g, '');
+    const pass = $('#r-pass').value;
+    if (phone && !/^\+?[0-9]{8,15}$/.test(phone)) return regError('رقم الموبايل لازم يكون أرقام بس');
+    if (pass.length < 8) return regError('كلمة السر لازم 8 حروف على الأقل');
+    regStep(3);
+  };
+  $('#r-back-2').onclick = () => regStep(1);
+  $('#r-back-3').onclick = () => regStep(2);
   $('#register-form').onsubmit = async (e) => {
     e.preventDefault(); $('#r-err').hidden = true;
     const rolePick = document.querySelector('input[name=role]:checked').value;
-    try { await doRegister($('#r-name').value.trim(), $('#r-email').value.trim(), $('#r-pass').value, rolePick); showMain(); }
-    catch (err) { $('#r-err').textContent = err.message; $('#r-err').hidden = false; }
+    const phone = $('#r-phone').value.replace(/\s+/g, '');
+    try {
+      await doRegister($('#r-name').value.trim(), $('#r-email').value.trim(), $('#r-pass').value, rolePick, phone);
+      showMain();
+    } catch (err) { regError(err.message); regStep(2); }
   };
   $('#logout').onclick = logout;
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };

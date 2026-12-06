@@ -23,23 +23,51 @@
       <div class="logo">RABTO</div>
       <p class="muted">خدمات وصنايعية ومحلات في أسيوط وأبنوب والمعابدة</p>
     </div>
-    <form id="login-form" class="card">
+    <form id="login-form" class="card" autocomplete="on">
       <h2>دخول</h2>
-      <input id="l-email" type="email" placeholder="الإيميل" autocomplete="username" required />
-      <input id="l-pass" type="password" placeholder="كلمة السر" autocomplete="current-password" required />
+      <input id="l-email" name="username" type="email" inputmode="email" placeholder="الإيميل" autocomplete="username" required />
+      <input id="l-pass" name="password" type="password" placeholder="كلمة السر" autocomplete="current-password" required />
       <button class="btn primary" type="submit">دخول</button>
       <p class="err" id="l-err" hidden></p>
     </form>
-    <form id="register-form" class="card" hidden>
+    <form id="register-form" class="card" hidden autocomplete="on">
       <h2>حساب جديد</h2>
-      <input id="r-name" type="text" placeholder="اسمك" required />
-      <input id="r-email" type="email" placeholder="الإيميل" required />
-      <input id="r-pass" type="password" placeholder="كلمة سر (8 حروف على الأقل)" required />
-      <div class="roles">
-        <label class="role"><input type="radio" name="role" value="CUSTOMER" checked /> عميل بيدور على خدمة</label>
-        <label class="role"><input type="radio" name="role" value="PROVIDER" /> صنايعي بيقدّم خدمة</label>
+      <div class="steps" id="r-steps"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+
+      <!-- خطوة 1: الاسم والإيميل -->
+      <div class="step" id="r-step-1">
+        <label class="lbl" for="r-name">اسمك</label>
+        <input id="r-name" name="name" type="text" placeholder="اسمك" autocomplete="name" required />
+        <label class="lbl" for="r-email">الإيميل</label>
+        <input id="r-email" name="email" type="email" inputmode="email" placeholder="الإيميل" autocomplete="email" required />
+        <p class="hint">هنستخدمه للدخول وللتواصل معاك.</p>
+        <button class="btn primary" type="button" id="r-next-1">التالي</button>
       </div>
-      <button class="btn primary" type="submit">إنشاء الحساب</button>
+
+      <!-- خطوة 2: الموبايل وكلمة السر -->
+      <div class="step" id="r-step-2" hidden>
+        <label class="lbl" for="r-phone">رقم الموبايل (اختياري)</label>
+        <input id="r-phone" name="tel" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" />
+        <label class="lbl" for="r-pass">كلمة السر</label>
+        <input id="r-pass" name="new-password" type="password" placeholder="8 حروف على الأقل" autocomplete="new-password" required minlength="8" />
+        <div class="row2">
+          <button class="btn ghost" type="button" id="r-back-2">رجوع</button>
+          <button class="btn primary" type="button" id="r-next-2">التالي</button>
+        </div>
+      </div>
+
+      <!-- خطوة 3: نوع الحساب -->
+      <div class="step" id="r-step-3" hidden>
+        <label class="lbl">إنت مين؟</label>
+        <div class="roles">
+          <label class="role"><input type="radio" name="role" value="CUSTOMER" checked /> عميل بيدور على خدمة</label>
+          <label class="role"><input type="radio" name="role" value="PROVIDER" /> صنايعي بيقدّم خدمة</label>
+        </div>
+        <div class="row2">
+          <button class="btn ghost" type="button" id="r-back-3">رجوع</button>
+          <button class="btn primary" type="submit">إنشاء الحساب</button>
+        </div>
+      </div>
       <p class="err" id="r-err" hidden></p>
     </form>
     <button class="link" id="switch">معنديش حساب — أعمل حساب جديد</button>

@@ -165,6 +165,9 @@ model Area {
   centerAr    String?
   governorateAr String?
   active      Boolean   @default(true)
+  // إحداثيات تقريبية لمركز المنطقة — بتستخدم لاختيار أقرب منطقة من موقع الموبايل
+  lat         Float?
+  lon         Float?
   createdAt   DateTime  @default(now())
   deletedAt   DateTime?
 

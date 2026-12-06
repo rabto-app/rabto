@@ -50,12 +50,20 @@ export class AuthService {
         const role = (dto.role === 'PROVIDER' ? 'PROVIDER' : 'CUSTOMER') as Role;
         const passwordHash = await bcrypt.hash(dto.password, 10);
 
+        // رقم الموبايل اختياري، ولو موجود لازم يكون مش مستخدم قبل كده
+        const phone = dto.phone ? dto.phone.replace(/\s+/g, '') : null;
+        if (phone) {
+            const phoneTaken = await this.prisma.user.findUnique({ where: { phone } });
+            if (phoneTaken) throw new ConflictException('رقم الموبايل ده مستخدم بالفعل');
+        }
+
         const user = await this.prisma.user.create({
             data: {
                 email,
                 name: dto.name.trim(),
                 passwordHash,
                 role,
+                phone,
                 ...(role === 'PROVIDER' ? { providerProfile: { create: { status: 'PENDING' } } } : {}),
             },
             select: { id: true, email: true, name: true, role: true },
