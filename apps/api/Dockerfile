@@ -1,6 +1,8 @@
-FROM node:22-alpine
+# صورة ديبيان (مش alpine) عشان Prisma engine يلاقي OpenSSL 3
+FROM node:22-slim
 WORKDIR /app
-# مكتبات الإنتاج والتطوير (البناء محتاج typescript)
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm install --no-audit --no-fund
 COPY tsconfig.json ./
