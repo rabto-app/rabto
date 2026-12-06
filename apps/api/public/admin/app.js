@@ -310,8 +310,9 @@ async function viewProviders(view) {
           <td>${num(p.jobsCount)}</td>
           <td>${badge(p.status)}</td>
           <td class="actions">
-            ${p.status === 'PENDING' ? `<button class="btn primary small" data-approve="${p.id}">اعتماد</button>
-              <button class="btn danger small" data-reject="${p.id}">رفض</button>` : '—'}
+            ${p.status !== 'VERIFIED' ? `<button class="btn primary small" data-approve="${p.id}">اعتماد</button>` : ''}
+            ${p.status !== 'REJECTED' ? `<button class="btn danger small" data-reject="${p.id}">رفض</button>` : ''}
+            ${p.status === 'VERIFIED' || p.status === 'REJECTED' ? '' : ''}
           </td>
         </tr>`).join('') || '<tr><td colspan="9" class="empty">مفيش صنايعية في الحالة دي</td></tr>'}
       </tbody></table>
@@ -379,8 +380,8 @@ async function viewShops(view) {
           <td>${fmt(s.createdAt)}</td>
           <td>${badge(s.status)}</td>
           <td class="actions">
-            ${s.status === 'PENDING' ? `<button class="btn primary small" data-approve="${s.id}">اعتماد</button>
-            <button class="btn danger small" data-reject="${s.id}">رفض</button>` : '—'}
+            ${s.status !== 'VERIFIED' ? `<button class="btn primary small" data-approve="${s.id}">اعتماد</button>` : ''}
+            ${s.status !== 'REJECTED' ? `<button class="btn danger small" data-reject="${s.id}">رفض</button>` : ''}
           </td>
         </tr>`).join('') || '<tr><td colspan="9" class="empty">مفيش محلات في الحالة دي</td></tr>'}
       </tbody></table>

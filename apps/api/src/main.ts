@@ -3,6 +3,8 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
+import { createHash } from 'crypto';
+import { readFileSync } from 'fs';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -12,6 +14,20 @@ async function bootstrap() {
     app.enableCors({ origin: true });
     // لوحة الإدارة: ملفات ثابتة من apps/api/public/admin (الواجهة بتحادث نفس الـ API)
     app.useStaticAssets(join(__dirname, '..', 'public', 'admin'), { prefix: '/admin', index: 'index.html' });
+    // نسخة الـ service worker بتتولد من محتوى ملفات التطبيق — أي تعديل بيغيّرها لوحده
+    const appDir = join(__dirname, '..', 'public', 'app');
+    const swVersion = createHash('sha1')
+        .update(readFileSync(join(appDir, 'app.js')))
+        .update(readFileSync(join(appDir, 'app.css')))
+        .update(readFileSync(join(appDir, 'index.html')))
+        .digest('hex')
+        .slice(0, 10);
+    app.getHttpAdapter().get('/app/sw.js', (_req: any, res: any) => {
+        const tpl = readFileSync(join(appDir, 'sw.js'), 'utf8');
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        res.send(tpl.replace('__SW_VERSION__', swVersion));
+    });
     // تطبيق الموبايل (عميل + صنايعي) على نفس الخادم
     app.useStaticAssets(join(__dirname, '..', 'public', 'app'), { prefix: '/app', index: 'index.html' });
     const port = Number(process.env.PORT || 3000);

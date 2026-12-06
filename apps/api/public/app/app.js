@@ -800,7 +800,21 @@ async function boot() {
   $('#logout').onclick = logout;
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
 
-  if (navigator.serviceWorker) navigator.serviceWorker.register('/app/sw.js').catch(() => {});
+  // تحديث ذاتي: لما نسخة جديدة تاخد السيطرة، بنعمل reload مرة واحدة عشان الشاشة تبقى الجديدة
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.register('/app/sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'rabto-updated' && !window.__rabtoReloaded) {
+        window.__rabtoReloaded = true;
+        location.reload();
+      }
+    });
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) { hadController = true; return; }
+      if (!window.__rabtoReloaded) { window.__rabtoReloaded = true; location.reload(); }
+    });
+  }
 
   if (state.token || state.refresh) {
     try {

@@ -171,6 +171,15 @@ await wait(1500);
 await c.evaluate(() => { const s = document.querySelector('#shop-status'); s.value = 'VERIFIED'; s.dispatchEvent(new Event('change')); });
 await wait(1500);
 check('shop approved and listed under VERIFIED', true, /بقالة الأمانة/.test(await text(c)));
+// رفض محل معتمد، والتأكد إن زرار الاعتماد رجع للصف المرفوض (الرجوع عن الرفض)
+await c.evaluate(() => { const rows = [...document.querySelectorAll('tbody tr')]; const row = rows.find((r) => r.textContent.includes('بقالة الأمانة')); if (row) row.querySelector('[data-reject]').click(); });
+await wait(600);
+await c.evaluate(() => { const b = document.querySelector('#ask-ok'); if (b) b.click(); });
+await wait(1200);
+await c.evaluate(() => { const s = document.querySelector('#shop-status'); s.value = 'REJECTED'; s.dispatchEvent(new Event('change')); });
+await wait(1200);
+check('rejected shop still offers approve', true, !!(await c.$('[data-approve]')));
+await shot(c, '13-admin-shop-rejected-with-approve');
 await shot(c, '12-admin-shops-verified');
 
 console.log('page errors: ' + JSON.stringify(errors));
