@@ -2,7 +2,7 @@
 // القاعدة: اللي عنده نت دايمًا بياخد أحدث نسخة. الكاش للفتح من غير نت بس.
 const VERSION = '__SW_VERSION__';
 const CACHE = 'rabto-' + VERSION;
-const SHELL = ['/app/', '/app/app.js', '/app/app.css', '/app/manifest.webmanifest', '/app/icon.svg'];
+const SHELL = ['/app/', '/app/app.js', '/app/app.css', '/app/manifest.webmanifest', '/app/icon.svg', '/app/icon-192.png', '/app/icon-512.png', '/app/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
     e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

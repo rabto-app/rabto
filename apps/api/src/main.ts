@@ -16,12 +16,15 @@ async function bootstrap() {
     app.useStaticAssets(join(__dirname, '..', 'public', 'admin'), { prefix: '/admin', index: 'index.html' });
     // نسخة الـ service worker بتتولد من محتوى ملفات التطبيق — أي تعديل بيغيّرها لوحده
     const appDir = join(__dirname, '..', 'public', 'app');
-    const swVersion = createHash('sha1')
-        .update(readFileSync(join(appDir, 'app.js')))
-        .update(readFileSync(join(appDir, 'app.css')))
-        .update(readFileSync(join(appDir, 'index.html')))
-        .digest('hex')
-        .slice(0, 10);
+    // أي ملف من ملفات الهيكل أو الأيقونات بيتغيّر = نسخة جديدة للـ service worker، من غير أي رقم يدوي
+    const versionFiles = [
+        'app.js', 'app.css', 'index.html', 'manifest.webmanifest',
+        'icon.svg', 'icon-192.png', 'icon-512.png',
+        'icon-192-maskable.png', 'icon-512-maskable.png', 'apple-touch-icon.png',
+    ];
+    const versionHash = createHash('sha1');
+    for (const f of versionFiles) versionHash.update(readFileSync(join(appDir, f)));
+    const swVersion = versionHash.digest('hex').slice(0, 10);
     app.getHttpAdapter().get('/app/sw.js', (_req: any, res: any) => {
         const tpl = readFileSync(join(appDir, 'sw.js'), 'utf8');
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');

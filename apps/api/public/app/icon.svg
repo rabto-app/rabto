@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#142B49"/>
-  <circle cx="256" cy="200" r="96" fill="#08A6A6"/>
-  <rect x="96" y="330" width="320" height="44" rx="22" fill="#F3B544"/>
-  <text x="256" y="470" font-family="Arial" font-size="64" font-weight="bold" fill="#ffffff" text-anchor="middle">RABTO</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="RABTO">
+  <rect width="1024" height="1024" fill="#142B49"/>
+  <circle cx="505.5" cy="403" r="277" fill="#08A6A6"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M 407.0 286.5 L 547.0 286.5 L 548.0 287.5 L 555.0 287.5 L 572.0 291.5 L 588.0 298.5 L 597.0 304.5 L 608.5 316.0 L 615.5 328.0 L 620.5 346.0 L 620.5 372.0 L 616.5 387.0 L 607.5 403.0 L 594.0 416.5 L 580.0 424.5 L 566.5 429.0 L 629.5 526.0 L 632.5 531.0 L 632.0 532.5 L 576.0 532.5 L 518.0 438.5 L 458.0 438.5 L 457.5 532.0 L 406.5 532.0 L 407.0 286.5 Z M 458.0 325.5 L 458.0 398.5 L 537.0 398.5 L 542.0 397.5 L 557.0 390.5 L 562.5 385.0 L 567.5 376.0 L 569.5 369.0 L 569.5 354.0 L 567.5 347.0 L 564.5 341.0 L 557.0 333.5 L 550.0 329.5 L 533.0 325.5 L 458.0 325.5 Z"/>
+  <rect x="132" y="699" width="758" height="120" rx="60" fill="#F3B544"/>
 </svg>
