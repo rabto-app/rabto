@@ -162,6 +162,56 @@
 الرد بيرجّع `providerRatingAvg` (المتوسط الجديد) و`ratingsCount` و`previousRatingAvg`.
 تقييم واحد لكل طلب (409 للتاني)، والطلب بيبقى `RATED`، والمتوسط بيدخل في ترتيب التوجيه.
 
+## دليل المحلات (RABTO Market)
+
+### عام (بدون تسجيل)
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/shops` | الدليل: المحلات `VERIFIED` بس. فلاتر: `q` (اسم محل أو منتج)، `areaId`، `category`، `page`، `limit` |
+| GET | `/api/v1/shops/categories` | أنواع المحلات الموجودة في الدليل |
+| GET | `/api/v1/shops/:idOrSlug` | صفحة محل (بالمعرّف أو الرابط). محل غير معتمد أو مرفوض → 404 |
+| GET | `/api/v1/market/products` | بحث المنتجات: `q`، `category`، `areaId`، `shopId`، `page`، `limit` |
+
+كل نتيجة ترقيم فيها `count` (الإجمالي) و`page` و`limit`. البحث بيشتغل على الاسم العربي، ومسافة أو نوع غلط بترجع صفر نتيجة مش خطأ.
+
+### صاحب المحل (محتاج تسجيل دخول)
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| POST | `/api/v1/market/shops` | تسجيل محل جديد → `PENDING` |
+| GET | `/api/v1/market/my-shops` | محلاتي وحالتها |
+| PATCH | `/api/v1/market/shops/:id` | تعديل بيانات المحل أو `isOpen` (صاحبه بس) |
+| GET | `/api/v1/market/shops/:id/products` | منتجات محلي (بما فيها غير النشط) |
+| POST | `/api/v1/market/shops/:id/products` | إضافة منتج |
+| PATCH | `/api/v1/market/shops/:id/products/:productId` | تعديل منتج (اسم، سعر، وصف، صورة، `active`) |
+| DELETE | `/api/v1/market/shops/:id/products/:productId` | حذف ناعم للمنتج (`active=false`) |
+
+`POST /market/shops`: `nameAr`, `category`, `areaId` مطلوبين، و`descriptionAr`, `phone`, `logoUrl` اختياريين.
+`POST .../products`: `nameAr` و`priceEgp` (رقم صحيح موجب) مطلوبين، و`descriptionAr`, `category`, `imageUrl` اختياريين.
+
+محل حد تاني أو منتج مش بتاعه → 404 (مش 403، عشان منأكدش وجوده).
+
+### الإدارة (ADMIN)
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/shops/pending` | المحلات المستنية الاعتماد (مع بيانات صاحبها) |
+| POST | `/api/v1/admin/shops/:id/approve` | `PENDING → VERIFIED` + إشعار `shop.approved` |
+| POST | `/api/v1/admin/shops/:id/reject` | `PENDING → REJECTED` + سبب اختياري + إشعار `shop.rejected` |
+
+- كل قرار بيتسجل في `audit_logs` بـ `action` = `shop.approve` / `shop.reject` و`meta.from` / `meta.to` / `meta.reason`.
+- اعتماد محل مش `PENDING` → 400. صاحب المحل نفسه → 403.
+
+### الصور (uploads)
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| POST | `/api/v1/uploads/product-image` | رفع صورة (multipart، الحقل `file`). محتاج تسجيل دخول. png/jpg/webp، أقصى 2 ميجا |
+| GET | `/api/v1/uploads/:key` | تنزيل الصورة بالنوع الصح |
+
+الرد: `{ key, url, byteSize, mimeType }` و`url` جاهز يتحط في `imageUrl` للمنتج أو `logoUrl` للمحل. الملفات بتتحفظ في `apps/api/uploads/` (مستثناة من git). مفتاح غلط أو محاولة خروج عن المجلد → 404.
+
 ## الإدارة (ADMIN فقط)
 
 | الطريقة | المسار | الوصف |
@@ -197,6 +247,7 @@
 | 403 | الحساب موقوف أو مالكش صلاحية الدور |
 | 404 | العنصر مش موجود (أو مش معتمد، في حالة ملف الصنايعي العام) |
 | 409 | الإيميل مستخدم بالفعل، أو حالة الطلب مش بتسمح بالعملية (قبول تاني، عرض مكرر…) |
+| 413 | الملف المرفوع أكبر من 2 ميجا |
 
 ## ملاحظات أمان
 

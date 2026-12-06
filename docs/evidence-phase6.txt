@@ -1,0 +1,185 @@
+RABTO — المرحلة 6: دليل المحلات (RABTO Market)
+محل جديد → اعتماد الإدارة → منتجات بأسعار وصور → دليل عام بالبحث
+date(UTC): 2026-12-06T04:16:34Z
+node: v22.23.5
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 — مفيش Docker في بيئة الاختبار، فالتشغيل بنفس ملفات الترحيل على PGlite
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+2 migrations found in prisma/migrations
+
+Applying migration `20261205200000_init`
+Applying migration `20261206060000_market`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+  └─ 20261206060000_market/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== seed admin + catalog
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+trades: 8 · areas: 5
+
+=== GET /api/v1/health
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-6-market","db":"up","uptimeSeconds":1,"time":"2026-12-06T04:16:43.748Z"}
+HTTP 200
+
+=== إنشاء حسابين لصاحبين محلات
+owner1@rabto.local: HTTP 201
+owner2@rabto.local: HTTP 201
+
+=== bash scripts/smoke-phase6.sh
+== 0) تجهيز: مدير، وصاحبين محلات
+PASS  admin login
+PASS  owner1 login
+PASS  owner2 login
+== 1) صاحب محل يسجّل محله — يبدأ PENDING ومش ظاهر للعامة
+PASS  POST /market/shops (201)
+PASS  حالة المحل (PENDING)
+PASS  رابط المحل بيبدأ بـ shop- (True)
+PASS  الدليل العام (200)
+PASS  المحل المعلّق مش في الدليل (0)
+PASS  صفحة محل معلّق للعامة (404)
+PASS  إنشاء محل بدون توكن (401)
+== 2) اعتماد المحل من الإدارة
+PASS  صاحب محل يشوف قائمة الاعتماد (403)
+PASS  المدير يشوف المعلّقين (200)
+PASS  عدد المعلّقين (1)
+PASS  بيانات صاحب المحل ظاهرة (owner1@rabto.local)
+PASS  صاحب المحل يعتمد نفسه (403)
+PASS  اعتماد المحل (201)
+PASS  حالة المحل بعد الاعتماد (VERIFIED)
+PASS  إشعار لصاحب المحل (shop.approved)
+PASS  اعتماد تاني لنفس المحل (400)
+== 3) المحل ظهر في الدليل
+PASS  الدليل العام (200)
+PASS  عدد المحلات (1)
+PASS  اسم المحل (بقالة النور)
+PASS  المنطقة (المعابدة)
+PASS  صفحة المحل بالرابط (200)
+PASS  منتجات المحل (0)
+== 4) إضافة منتجات بأسعار
+PASS  منتج 1 (201)
+PASS  منتج 2 (201)
+PASS  منتج 3 (201)
+PASS  سعر المنتج بالجنيه (35)
+PASS  صاحب محل تاني يضيف منتج (404)
+== 5) البحث في الدليل
+PASS  بحث بالاسم (200)
+PASS  نتيجة اللبن (1)
+PASS  المحل في نتيجة البحث (بقالة النور)
+PASS  بحث بالنوع (3)
+PASS  بحث بالمنطقة (3)
+PASS  منتجات محل واحد (3)
+PASS  بحث بدون نتيجة (0)
+PASS  بحث محلات باسم منتج (1)
+PASS  أنواع المحلات (['بقالة'])
+== 6) تعديل سعر وحذف منتج
+PASS  تعديل السعر (200)
+PASS  السعر الجديد (40)
+PASS  البحث بعد التعديل (40)
+PASS  حذف منتج (200)
+PASS  العدد بعد الحذف (2)
+PASS  حذف منتج محذوف (404)
+== 7) بيانات غلط
+PASS  سعر 0 (400)
+PASS  سعر بكسر (400)
+PASS  اسم فاضي (400)
+PASS  منطقة غلط (400)
+PASS  تعديل محل حد تاني (404)
+== 8) صور المنتجات: رفع صورة حقيقية وربطها بالمنتج
+PASS  رفع صورة PNG (201)
+PASS  الصورة اتحفظت بمفتاح (True)
+PASS  حجم الصورة المسجل (70)
+PASS  تحميل الصورة (200)
+PASS  نفس البايتات (True)
+PASS  نوع المحتوى (image/png)
+PASS  رفع ملف مش صورة (400)
+PASS  صورة أكبر من 2 ميجا (413)
+PASS  رفع بتوكن غلط (401)
+PASS  ربط الصورة بالمنتج (200)
+PASS  الصورة في المنتج (/api/v1/uploads/27a3896e-f927-4cf9-b8dc-78928a41fb91.png)
+PASS  الصورة في البحث العام (/api/v1/uploads/27a3896e-f927-4cf9-b8dc-78928a41fb91.png)
+PASS  محاولة قراءة ملف تاني (404)
+== 9) محل تاني في منطقة تانية
+PASS  محل تاني (201)
+PASS  اعتماد المحل التاني (201)
+PASS  منتج في المحل التاني (201)
+PASS  عدد المحلات (2)
+PASS  فلتر المحلات بالمنطقة (1)
+PASS  بحث عن الأسمنت (1)
+PASS  الأنواع (['بقالة', 'مواد بناء'])
+PASS  صفحة واحدة (1)
+PASS  الإجمالي الكلي (2)
+== 10) محل مرفوض ومحل مقفول
+PASS  محل تالت (201)
+PASS  رفض المحل (201)
+PASS  حالة المحل (REJECTED)
+PASS  إشعار الرفض (shop.rejected)
+PASS  المحل المرفوض للعامة (404)
+PASS  صاحب المحل يشوف محله (200)
+PASS  الحالة في حساب صاحبه (['REJECTED', 'VERIFIED'])
+PASS  المرفوض مش في البحث (0)
+PASS  قفل المحل مؤقتًا (200)
+PASS  المحل المقفول لسه ظاهر (False)
+
+RESULT pass=82 fail=0
+
+=== الملفات المرفوعة على القرص
+total 4
+-rw-r--r-- 1 sandbox sandbox 70 Dec  6 06:16 27a3896e-f927-4cf9-b8dc-78928a41fb91.png
+
+=== حالة قاعدة البيانات بعد الاختبار (scripts/counts.mjs)
+users by role: [["ADMIN",1],["CUSTOMER",2]]
+sessions: 5 (revoked: 0)
+provider profiles by status: []
+audit log: [["shop.approve",2],["shop.reject",1]]
+requests by status: []
+assignments by status: []
+offers by status: []
+messages: 0 (unread: 0)
+ratings: 0 (avg: 0)
+max open (OFFERED) assignments on a single request: 0  <- لازم تكون 1 أو أقل، عمرها ما تزيد عن 1
+requests (code | status | reroutes | agreed | assignments | offers):
+provider profiles (name | rating | jobs | available):
+who was offered each request:
+
+=== audit_logs
+[
+  {
+    "action": "shop.approve",
+    "entity": "shop",
+    "meta": {
+      "to": "VERIFIED",
+      "from": "PENDING",
+      "reason": null
+    }
+  },
+  {
+    "action": "shop.approve",
+    "entity": "shop",
+    "meta": {
+      "to": "VERIFIED",
+      "from": "PENDING",
+      "reason": null
+    }
+  },
+  {
+    "action": "shop.reject",
+    "entity": "shop",
+    "meta": {
+      "to": "REJECTED",
+      "from": "PENDING",
+      "reason": "معلومات ناقصة"
+    }
+  }
+]

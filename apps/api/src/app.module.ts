@@ -5,10 +5,12 @@ import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { ChatModule } from './chat/chat.module';
 import { HealthModule } from './health/health.module';
+import { MarketModule } from './market/market.module';
 import { ProvidersModule } from './providers/providers.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { RequestsModule } from './requests/requests.module';
+import { UploadsModule } from './uploads/uploads.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -23,6 +25,8 @@ import { PrismaModule } from './prisma/prisma.module';
         ChatModule,
         RequestsModule,
         RatingsModule,
+        MarketModule,
+        UploadsModule,
         HealthModule,
     ],
 })

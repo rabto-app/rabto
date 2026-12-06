@@ -11,7 +11,9 @@ export type NotificationKind =
     | 'request.cancelled'
     | 'assignment.expired'
     | 'message.received'
-    | 'rating.received';
+    | 'rating.received'
+    | 'shop.approved'
+    | 'shop.rejected';
 
 /**
  * الإشعارات في المرحلة دي:

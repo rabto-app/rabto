@@ -16,6 +16,13 @@ enum Role {
   ADMIN
 }
 
+enum ShopStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
 enum UserStatus {
   ACTIVE
   SUSPENDED
@@ -67,6 +74,8 @@ enum UploadPurpose {
   PROBLEM_PHOTO
   WORK_PHOTO
   ID_DOCUMENT
+  PRODUCT_IMAGE
+  SHOP_LOGO
 }
 
 model User {
@@ -91,6 +100,7 @@ model User {
   complaints      Complaint[] @relation("ComplaintAuthor")
   handledComplaints Complaint[] @relation("ComplaintHandler")
   notifications   Notification[]
+  ownedShops      Shop[]        @relation("ShopOwner")
   permissions     AdminPermission[]
   auditLogs       AuditLog[]
   uploads         Upload[]
@@ -157,6 +167,7 @@ model Area {
 
   providerAreas ProviderArea[]
   requests      Request[]
+  shops         Shop[]
 
   @@map("areas")
 }
@@ -398,32 +409,50 @@ model Upload {
 // ——— المرحلة الثانية: RABTO Market ———
 
 model Shop {
-  id        String    @id @default(uuid()) @db.Uuid
-  nameAr    String
-  category  String
-  areaId    String?   @db.Uuid
-  isOpen    Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  deletedAt DateTime?
+  id            String     @id @default(uuid()) @db.Uuid
+  ownerId       String     @db.Uuid
+  slug          String     @unique
+  nameAr        String
+  category      String
+  descriptionAr String?
+  phone         String?
+  areaId        String?    @db.Uuid
+  logoUrl       String?
+  status        ShopStatus @default(PENDING)
+  isOpen        Boolean    @default(true)
+  approvedById  String?    @db.Uuid
+  approvedAt    DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
 
+  owner    User      @relation("ShopOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  area     Area?     @relation(fields: [areaId], references: [id])
   products Product[]
   orders   ShopOrder[]
 
+  @@index([status, areaId, category])
+  @@index([ownerId])
   @@map("shops")
 }
 
 model Product {
-  id        String    @id @default(uuid()) @db.Uuid
-  shopId    String    @db.Uuid
-  nameAr    String
-  priceEgp  Int
-  unit      String?
-  createdAt DateTime  @default(now())
-  deletedAt DateTime?
+  id            String    @id @default(uuid()) @db.Uuid
+  shopId        String    @db.Uuid
+  nameAr        String
+  descriptionAr String?
+  priceEgp      Int
+  unit          String?
+  imageUrl      String?
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
-  @@index([shopId])
+  @@index([shopId, active])
+  @@index([nameAr])
   @@map("products")
 }
 

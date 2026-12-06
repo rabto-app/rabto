@@ -12,7 +12,7 @@ export class HealthController {
             status: 'ok',
             service: 'rabto-api',
             version: '0.1.0',
-            phase: 'phase-5-chat-ratings',
+            phase: 'phase-6-market',
             db,
             uptimeSeconds: Math.round(process.uptime()),
             time: new Date().toISOString(),

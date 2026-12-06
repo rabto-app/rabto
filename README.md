@@ -1,6 +1,6 @@
-# RABTO — المرحلة 5 (الشات والتقييم)
+# RABTO — المرحلة 6 (دليل المحلات)
 
-مستودع المنصة الحقيقية. خلص فيه لحد دلوقتي: هيكل المشروع وسكلتون NestJS شغّال، مخطط قاعدة البيانات كامل مع أول migration، الحسابات والدخول بالأدوار (مرحلة 1)، التخصصات والمناطق وتسجيل الصنايعية واعتمادهم من الإدارة (مرحلة 2)، الطلبات وتوجيهها لصنايعي واحد وعرض السعر وقبول العميل (مرحلة 3)، الإشعارات وتقفيل العروض المنتهية تلقائيًا وحالات التنفيذ (مرحلة 4)، والشات جوه الطلب والتقييم بعد الخدمة (مرحلة 5). **مفيش أي خدمة مدفوعة، ولا حساب سحابي، ولا بيانات حقيقية.**
+مستودع المنصة الحقيقية. خلص فيه لحد دلوقتي: هيكل المشروع وسكلتون NestJS شغّال، مخطط قاعدة البيانات كامل مع أول migration، الحسابات والدخول بالأدوار (مرحلة 1)، التخصصات والمناطق وتسجيل الصنايعية واعتمادهم من الإدارة (مرحلة 2)، الطلبات وتوجيهها لصنايعي واحد وعرض السعر وقبول العميل (مرحلة 3)، الإشعارات وتقفيل العروض المنتهية تلقائيًا وحالات التنفيذ (مرحلة 4)، والشات جوه الطلب والتقييم بعد الخدمة (مرحلة 5)، ودليل المحلات: تسجيل محل، اعتماد الإدارة، منتجات بأسعار وصور، ودليل عام بالبحث (مرحلة 6). **مفيش أي خدمة مدفوعة، ولا حساب سحابي، ولا بيانات حقيقية.**
 
 ## المتطلبات
 
@@ -38,7 +38,7 @@ node dist/main.js
 
 ```bash
 curl http://localhost:3000/api/v1/health
-# {"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-5-chat-ratings","db":"up",...}
+# {"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-6-market","db":"up",...}
 ```
 
 > مهم: في مسار PGlite لازم `pgbouncer=true&connection_limit=1` في `DATABASE_URL`، لأن PGlite اتصال واحد وPrisma بيستخدم prepared statements. مسار Docker مش محتاج الإضافة دي.
@@ -229,6 +229,69 @@ curl http://localhost:3000/api/v1/providers/$PROVIDER_ID/ratings
 - المتوسط ده هو اللي التوجيه بيرتب بيه: أقل شغل مفتوح الأول، وبعدها **أعلى تقييم**. يعني الصنايعي اللي بيشتغل نضيف بياخد شغل أكتر.
 - الصنايعي بيوصله إشعار `rating.received` بتقييمه ومتوسطه الجديد.
 
+## دليل المحلات — RABTO Market (المرحلة 6)
+
+دليل محلات في أسيوط وأبنوب والمعابدة: صاحب المحل بيسجّل، الإدارة بتعتمد، وبعدها بيضيف منتجات بأسعار وصور، والناس بتدوّر في الدليل. **مفيش أوردرات ولا دفع في المرحلة دي** — الدليل بس.
+
+### 1) صاحب محل يسجّل محله
+
+```bash
+curl -X POST http://localhost:3000/api/v1/market/shops \
+  -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"nameAr":"بقالة النور","category":"بقالة","descriptionAr":"بقالة الحي","phone":"01000000001","areaId":"'"$AREA_ID"'"}'
+```
+
+- المحل الجديد بيبدأ `PENDING`: مش ظاهر في الدليل، وصفحته العامة بترجع 404.
+- رابط المحل (`slug`) بيتولد من الاسم الإنجليزي أو رقم، وبيبقى فريد (`shop-xxxx`).
+- صاحب المحل بيشوف محلاته في `GET /api/v1/market/my-shops` بحالتها.
+
+### 2) الإدارة تعتمد
+
+```bash
+curl "http://localhost:3000/api/v1/admin/shops/pending" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X POST "http://localhost:3000/api/v1/admin/shops/$SHOP_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X POST "http://localhost:3000/api/v1/admin/shops/$SHOP_ID/reject"  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"reason":"معلومات ناقصة"}'
+```
+
+- الاعتماد `PENDING → VERIFIED`، والرفض `PENDING → REJECTED` (مع سبب اختياري).
+- كل اعتماد/رفض بيتسجل في `audit_logs` (`shop.approve` / `shop.reject`) وبيوصل لصاحب المحل إشعار `shop.approved` أو `shop.rejected`.
+- صاحب المحل مش بيقدر يعتمد نفسه (403)، ومش بيقدر يشوف قائمة الاعتماد (403).
+- اعتماد محل معتمد بالفعل بيرجع 400.
+
+### 3) المنتجات بأسعار وصور
+
+```bash
+# رفع صورة (صاحب المحل بس): png/jpg/webp، أقصى 2 ميجا
+curl -X POST http://localhost:3000/api/v1/uploads/product-image \
+  -H "Authorization: Bearer $OWNER_TOKEN" -F "file=@/path/to/photo.png"
+# {"key":"....png","url":"/api/v1/uploads/....png","byteSize":12345,"mimeType":"image/png"}
+
+# إضافة منتج
+curl -X POST "http://localhost:3000/api/v1/market/shops/$SHOP_ID/products" \
+  -H "Authorization: Bearer $OWNER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"nameAr":"لبن جهينة 1 لتر","priceEgp":35,"category":"بقالة","imageUrl":"/api/v1/uploads/....png"}'
+```
+
+- السعر بالجنيه ورقم صحيح موجب (`priceEgp`) — صفر أو كسر بيرجع 400.
+- المنتج ليه `descriptionAr` و`imageUrl` اختياريين، و`active` (الحذف ناعم: `DELETE` بيخلي `active=false`).
+- صاحب محل تاني بيحاول يعدّل منتج مش بتاعه → 404.
+- الصور بتتحفظ على القرص في `apps/api/uploads/` (مش في git) وبتتقدّم من `GET /api/v1/uploads/:key` بالنوع الصح.
+
+### 4) الدليل العام والبحث
+
+```bash
+curl "http://localhost:3000/api/v1/shops"
+curl "http://localhost:3000/api/v1/shops?areaId=$AREA_ID&category=%D8%A8%D9%82%D8%A7%D9%84%D8%A9"
+curl "http://localhost:3000/api/v1/shops/$SLUG"
+curl "http://localhost:3000/api/v1/market/products?q=%D9%84%D8%A8%D9%86"
+```
+
+- الدليل بيوري المحلات `VERIFIED` بس، والمقفول مؤقتًا (`isOpen=false`) بيظهر بعلامة مقفول.
+- البحث بالاسم العربي للمنتج أو المحل، وبالنوع، وبالمنطقة — مع ترقيم صفحات (`page`, `limit`, والنتيجة فيها `count`).
+- البحث عن محل مرفوض بيرجع صفر نتيجة، وصفحته 404.
+- كل اللي فوق متغطي بـ 82 فحص في `apps/api/scripts/smoke-phase6.sh` — النتيجة في `docs/evidence-phase6.txt`.
+
 ## الأوامر
 
 | الأمر | الوظيفة |
@@ -248,6 +311,7 @@ curl http://localhost:3000/api/v1/providers/$PROVIDER_ID/ratings
 | `./scripts/smoke-phase4.sh` | اختبار الإشعارات وحالات التنفيذ (55 فحص) |
 | `./scripts/smoke-phase4-expiry.sh` | اختبار تقفيل العرض المنتهي وإعادة التوجيه (33 فحص) |
 | `./scripts/smoke-phase5.sh` | اختبار الشات والتقييم وأثره على التوجيه (77 فحص) |
+| `./scripts/smoke-phase6.sh` | اختبار دليل المحلات: تسجيل، اعتماد، منتجات وصور، وبحث (82 فحص) |
 
 ## المخطط
 
@@ -265,9 +329,10 @@ curl http://localhost:3000/api/v1/providers/$PROVIDER_ID/ratings
 - [x] طلبات + توجيه لصنايعي واحد بس + عرض سعر + قبول العميل + إعادة توجيه عند الرفض (المرحلة 3)
 - [x] إشعارات داخل التطبيق + تقفيل العروض المنتهية وإعادة التوجيه تلقائيًا + في الطريق/شغال/خلص (المرحلة 4)
 - [x] شات جوه الطلب + تقييم بعد الخدمة بيغيّر ترتيب التوجيه (المرحلة 5)
-- [ ] دليل المحلات (RABTO Market) ولوحة إدارة كاملة (المرحلة 6)
-- [ ] الشات والإشعارات (المرحلة 4)
-- [ ] لوحة الإدارة (المرحلة 5)
+- [x] دليل المحلات: تسجيل محل، اعتماد الإدارة، منتجات بأسعار وصور، ودليل عام بالبحث (المرحلة 6)
+- [ ] لوحة إدارة كاملة في الويب (اعتماد المحلات والصنايعية، إيقاف الحسابات)
+- [ ] الشاشات: تطبيق أندرويد للعميل والصنايعي، وواجهة الويب للمحلات
+- [ ] الأوردرات والدفع للمحلات (مرحلة تانية من السوق، بعد الدليل)
 
 ## الأمان
 

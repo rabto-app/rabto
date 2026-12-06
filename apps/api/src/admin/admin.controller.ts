@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignmentSweeperService } from '../requests/assignment-sweeper.service';
+import { MarketService } from '../market/market.service';
 import { isUuid } from '../common/utils/uuid';
 
 class RejectDto {
@@ -19,6 +20,7 @@ export class AdminController {
     constructor(
         private readonly prisma: PrismaService,
         private readonly sweeper: AssignmentSweeperService,
+        private readonly market: MarketService,
     ) {}
 
     // مسار محمي: بيتأكد إن الحماية على الخادم مش في الواجهة
@@ -62,6 +64,25 @@ export class AdminController {
     @Post('assignments/sweep')
     async sweep() {
         return this.sweeper.runOnce();
+    }
+
+    // ===== دليل المحلات (RABTO Market) =====
+    @Roles(Role.ADMIN)
+    @Get('shops/pending')
+    pendingShops() {
+        return this.market.pendingShops();
+    }
+
+    @Roles(Role.ADMIN)
+    @Post('shops/:id/approve')
+    approveShop(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+        return this.market.decide(user, id, 'VERIFIED');
+    }
+
+    @Roles(Role.ADMIN)
+    @Post('shops/:id/reject')
+    rejectShop(@Param('id') id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthUser) {
+        return this.market.decide(user, id, 'REJECTED', dto.reason);
     }
 
     // اعتماد صنايعي
