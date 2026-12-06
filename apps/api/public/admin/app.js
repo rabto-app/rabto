@@ -54,13 +54,23 @@ const STATUS_AR = {
   WORKING: 'شغال', DONE: 'خلص', RATED: 'اتقيّم', CANCELLED: 'ملغي',
   OFFERED: 'مستني رد', DECLINED: 'رفض', EXPIRED: 'انتهى', WITHDRAWN: 'اتسحب',
   OPEN: 'مفتوحة', IN_PROGRESS: 'شغال عليها', CLOSED: 'مقفولة',
-  CUSTOMER: 'عميل', PROVIDER: 'صنايعي', ADMIN: 'مدير', STAFF: 'موظف',
+  CUSTOMER: 'عميل', PROVIDER: 'صنايعي', SHOP_OWNER: 'صاحب محل', ADMIN: 'مدير', STAFF: 'موظف',
 };
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (d) => (d ? new Date(d).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const badge = (s) => `<span class="badge ${esc(s)}">${esc(STATUS_AR[s] || s || '—')}</span>`;
+async function downloadCsv(path, filename) {
+  if (state.refreshToken && state.expiresAt && Date.now() > state.expiresAt - 60000) await refreshSession();
+  const res = await fetch(API + path, { headers: { Authorization: 'Bearer ' + state.token } });
+  if (!res.ok) { toast('تعذّر التصدير (' + res.status + ')', 'err'); return; }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
 const num = (n) => new Intl.NumberFormat('ar-EG-u-nu-latn').format(n ?? 0);
 
 function can(perm) {
@@ -256,26 +266,32 @@ async function viewDashboard(view) {
 
 async function viewProviders(view) {
   const page = state.pages.providers || 1;
-  const status = state.pages.providersStatus || 'PENDING';
-  const data = await api(`/admin/providers?status=${status}&page=${page}`);
+  const status = state.pages.providersStatus ?? 'PENDING';
+  const q = state.pages.providersQ || '';
+  const qs = `status=${status}&q=${encodeURIComponent(q)}`;
+  const data = await api(`/admin/providers?${qs}&page=${page}`);
   view.innerHTML = `
     <div class="panel">
       <div class="filters">
         <label class="muted small">الحالة</label>
         <select id="prov-status">
-          ${['PENDING', 'VERIFIED', 'REJECTED'].map((s) => `<option value="${s}" ${s === status ? 'selected' : ''}>${STATUS_AR[s]}</option>`).join('')}
+          ${[['', 'الكل'], ['PENDING', STATUS_AR.PENDING], ['VERIFIED', STATUS_AR.VERIFIED], ['REJECTED', STATUS_AR.REJECTED]].map(([s, l]) => `<option value="${s}" ${s === status ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
+        <input id="prov-q" placeholder="بحث بالاسم أو الموبايل أو الورشة" value="${esc(q)}" />
+        <button class="btn small" id="prov-search">بحث</button>
+        <button class="btn small" id="prov-export">تصدير CSV</button>
         <span class="muted small">${num(data.count)} صنايعي</span>
       </div>
     </div>
     <div class="panel">
-      <table><thead><tr><th>الاسم</th><th>الإيميل</th><th>التخصصات</th><th>المناطق</th><th>التقييم</th><th>شغل</th><th>الحالة</th><th>إجراء</th></tr></thead>
+      <table><thead><tr><th>الاسم</th><th>الموبايل</th><th>التخصصات</th><th>المناطق</th><th>مواعيد الشغل</th><th>التقييم</th><th>شغل</th><th>الحالة</th><th>إجراء</th></tr></thead>
       <tbody>
         ${data.providers.map((p) => `<tr>
-          <td>${esc(p.user.name)}${p.workshopName ? `<div class="muted small">${esc(p.workshopName)}</div>` : ''}</td>
-          <td class="muted">${esc(p.user.email || '—')}</td>
+          <td>${esc(p.user.name)}${p.workshopName ? `<div class="muted small">${esc(p.workshopName)}</div>` : ''}${p.user.email ? `<div class="muted small">${esc(p.user.email)}</div>` : ''}</td>
+          <td dir="ltr">${esc(p.user.phone || '—')}</td>
           <td>${p.trades.map((t) => `<span class="chip">${esc(t)}</span>`).join(' ') || '—'}</td>
           <td>${p.areas.map((a) => `<span class="chip">${esc(a)}</span>`).join(' ') || '—'}</td>
+          <td class="muted">${esc(p.workingHours || '—')}</td>
           <td>${p.ratingAvg ? p.ratingAvg.toFixed(1) : '—'}</td>
           <td>${num(p.jobsCount)}</td>
           <td>${badge(p.status)}</td>
@@ -283,7 +299,7 @@ async function viewProviders(view) {
             ${p.status === 'PENDING' ? `<button class="btn primary small" data-approve="${p.id}">اعتماد</button>
               <button class="btn danger small" data-reject="${p.id}">رفض</button>` : '—'}
           </td>
-        </tr>`).join('') || '<tr><td colspan="8" class="empty">مفيش صنايعية في الحالة دي</td></tr>'}
+        </tr>`).join('') || '<tr><td colspan="9" class="empty">مفيش صنايعية في الحالة دي</td></tr>'}
       </tbody></table>
       <div class="pager">
         <button class="btn small" id="prev" ${page <= 1 ? 'disabled' : ''}>السابق</button>
@@ -293,6 +309,10 @@ async function viewProviders(view) {
     </div>`;
 
   $('#prov-status').onchange = (e) => { state.pages.providersStatus = e.target.value; state.pages.providers = 1; render(); };
+  const doSearch = () => { state.pages.providersQ = $('#prov-q').value.trim(); state.pages.providers = 1; render(); };
+  $('#prov-search').onclick = doSearch;
+  $('#prov-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
+  $('#prov-export').onclick = () => downloadCsv(`/admin/providers-export?${qs}`, 'rabto-providers.csv');
   $('#prev').onclick = () => { state.pages.providers = page - 1; render(); };
   $('#next').onclick = () => { state.pages.providers = page + 1; render(); };
   view.querySelectorAll('[data-approve]').forEach((b) => {
@@ -312,22 +332,52 @@ async function viewProviders(view) {
 }
 
 async function viewShops(view) {
-  const data = await api('/admin/shops/pending');
+  const page = state.pages.shops || 1;
+  const status = state.pages.shopsStatus ?? 'PENDING';
+  const q = state.pages.shopsQ || '';
+  const qs = `status=${status}&q=${encodeURIComponent(q)}`;
+  const data = await api(`/admin/shops?${qs}&page=${page}`);
   view.innerHTML = `
     <div class="panel">
-      <h3>محلات مستنية الاعتماد (${num(data.count)})</h3>
-      <table><thead><tr><th>المحل</th><th>النوع</th><th>المنطقة</th><th>صاحبه</th><th>تاريخ التسجيل</th><th>إجراء</th></tr></thead><tbody>
-        ${(data.pending || []).map((s) => `<tr>
+      <div class="filters">
+        <label class="muted small">الحالة</label>
+        <select id="shop-status">
+          ${[['', 'الكل'], ['PENDING', STATUS_AR.PENDING], ['VERIFIED', STATUS_AR.VERIFIED], ['REJECTED', STATUS_AR.REJECTED], ['SUSPENDED', STATUS_AR.SUSPENDED]].map(([s, l]) => `<option value="${s}" ${s === status ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <input id="shop-q" placeholder="بحث باسم المحل أو الموبايل أو النوع" value="${esc(q)}" />
+        <button class="btn small" id="shop-search">بحث</button>
+        <button class="btn small" id="shop-export">تصدير CSV</button>
+        <span class="muted small">${num(data.count)} محل</span>
+      </div>
+    </div>
+    <div class="panel">
+      <table><thead><tr><th>المحل</th><th>النوع</th><th>المنطقة</th><th>موبايل</th><th>مواعيد الشغل</th><th>صاحبه</th><th>تاريخ التسجيل</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+        ${(data.shops || []).map((s) => `<tr>
           <td>${esc(s.nameAr)}</td><td>${esc(s.category)}</td><td>${esc((s.area && s.area.nameAr) || '—')}</td>
+          <td dir="ltr">${esc(s.phone || (s.owner && s.owner.phone) || '—')}</td>
+          <td class="muted">${esc(s.workingHours || '—')}</td>
           <td>${esc((s.owner && s.owner.name) || '—')}<div class="muted small">${esc((s.owner && s.owner.email) || '')}</div></td>
           <td>${fmt(s.createdAt)}</td>
+          <td>${badge(s.status)}</td>
           <td class="actions">
-            <button class="btn primary small" data-approve="${s.id}">اعتماد</button>
-            <button class="btn danger small" data-reject="${s.id}">رفض</button>
+            ${s.status === 'PENDING' ? `<button class="btn primary small" data-approve="${s.id}">اعتماد</button>
+            <button class="btn danger small" data-reject="${s.id}">رفض</button>` : '—'}
           </td>
-        </tr>`).join('') || '<tr><td colspan="6" class="empty">مفيش محلات مستنية</td></tr>'}
+        </tr>`).join('') || '<tr><td colspan="9" class="empty">مفيش محلات في الحالة دي</td></tr>'}
       </tbody></table>
+      <div class="pager">
+        <button class="btn small" id="sprev" ${page <= 1 ? 'disabled' : ''}>السابق</button>
+        <span>صفحة ${page}</span>
+        <button class="btn small" id="snext" ${page * 20 >= data.count ? 'disabled' : ''}>التالي</button>
+      </div>
     </div>`;
+  $('#shop-status').onchange = (e) => { state.pages.shopsStatus = e.target.value; state.pages.shops = 1; render(); };
+  const doSearch = () => { state.pages.shopsQ = $('#shop-q').value.trim(); state.pages.shops = 1; render(); };
+  $('#shop-search').onclick = doSearch;
+  $('#shop-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
+  $('#shop-export').onclick = () => downloadCsv(`/admin/shops-export?${qs}`, 'rabto-shops.csv');
+  $('#sprev').onclick = () => { state.pages.shops = page - 1; render(); };
+  $('#snext').onclick = () => { state.pages.shops = page + 1; render(); };
   view.querySelectorAll('[data-approve]').forEach((b) => {
     b.onclick = async () => {
       try { await api(`/admin/shops/${b.dataset.approve}/approve`, { method: 'POST' }); toast('المحل اتعمد', 'ok'); render(); }
@@ -498,7 +548,7 @@ async function viewAccounts(view) {
         <input type="search" id="acc-q" placeholder="اسم / إيميل / تليفون" value="${esc(q)}" />
         <select id="acc-role">
           <option value="">كل الأدوار</option>
-          ${['CUSTOMER', 'PROVIDER', 'STAFF', 'ADMIN'].map((r) => `<option value="${r}" ${r === role ? 'selected' : ''}>${STATUS_AR[r]}</option>`).join('')}
+          ${['CUSTOMER', 'PROVIDER', 'SHOP_OWNER', 'STAFF', 'ADMIN'].map((r) => `<option value="${r}" ${r === role ? 'selected' : ''}>${STATUS_AR[r]}</option>`).join('')}
         </select>
         <select id="acc-status">
           <option value="">كل الحالات</option>

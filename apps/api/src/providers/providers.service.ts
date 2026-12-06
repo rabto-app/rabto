@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProviderProfileDto } from './dto/update-profile.dto';
 
 const publicSelect = {
-    id: true, bio: true, workshopName: true, priceMode: true, ratingAvg: true, jobsCount: true,
+    id: true, bio: true, workshopName: true, workingHours: true, priceMode: true, ratingAvg: true, jobsCount: true,
     user: { select: { name: true } },
     trades: { select: { trade: { select: { slug: true, nameAr: true } } } },
     areas: { select: { area: { select: { slug: true, nameAr: true } } } },
@@ -35,6 +35,7 @@ export class ProvidersService {
                 id: r.id,
                 name: r.user.name,
                 workshopName: r.workshopName,
+                workingHours: r.workingHours,
                 bio: r.bio,
                 priceMode: r.priceMode,
                 ratingAvg: r.ratingAvg,
@@ -58,7 +59,7 @@ export class ProvidersService {
         const p = await this.prisma.providerProfile.findUnique({
             where: { userId },
             select: {
-                id: true, status: true, available: true, bio: true, workshopName: true, priceMode: true,
+                id: true, status: true, available: true, bio: true, workshopName: true, workingHours: true, priceMode: true,
                 ratingAvg: true, jobsCount: true, approvedAt: true,
                 trades: { select: { trade: { select: { slug: true, nameAr: true } } } },
                 areas: { select: { area: { select: { slug: true, nameAr: true } } } },
@@ -98,6 +99,7 @@ export class ProvidersService {
                 data: {
                     bio: dto.bio ?? undefined,
                     workshopName: dto.workshopName ?? undefined,
+                    workingHours: dto.workingHours ?? undefined,
                     priceMode: dto.priceMode ?? undefined,
                 },
             });

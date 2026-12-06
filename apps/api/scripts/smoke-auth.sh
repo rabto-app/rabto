@@ -12,18 +12,18 @@ code() { curl -s -o /tmp/body.json -w '%{http_code}' "$@"; }
 
 echo "== 1) تسجيل عميل جديد"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-  -d '{"email":"customer1@rabto.local","password":"Passw0rd!23","name":"عميل تجريبي"}')
+  -d '{"email":"customer1@rabto.local","phone":"01000001001","password":"Passw0rd!23","name":"عميل تجريبي"}')
 check "register customer" 201 "$C"
 CTOK=$(jget accessToken < /tmp/body.json); CREFRESH=$(jget refreshToken < /tmp/body.json)
 
 echo "== 2) نفس الإيميل تاني"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-  -d '{"email":"customer1@rabto.local","password":"Passw0rd!23","name":"مكرر"}')
+  -d '{"email":"customer1@rabto.local","phone":"01000001002","password":"Passw0rd!23","name":"مكرر"}')
 check "duplicate email" 409 "$C"
 
 echo "== 3) تسجيل صنايعي جديد"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-  -d '{"email":"provider1@rabto.local","password":"Passw0rd!23","name":"صنايعي تجريبي","role":"PROVIDER"}')
+  -d '{"email":"provider1@rabto.local","phone":"01000001003","password":"Passw0rd!23","name":"صنايعي تجريبي","role":"PROVIDER","tradeSlugs":["plumbing"],"areaSlugs":["maabda"]}')
 check "register provider" 201 "$C"
 PTOK=$(jget accessToken < /tmp/body.json)
 
@@ -74,7 +74,7 @@ C=$(code -X POST "$BASE/auth/refresh" -H 'Content-Type: application/json' -d "{\
 check "refresh after logout rejected" 401 "$C"
 
 echo "== 12) تحقق المدخلات"
-C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' -d '{"email":"not-an-email","password":"short","name":"x"}')
+C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' -d '{"email":"not-an-email","phone":"123","password":"short","name":"x"}')
 check "invalid input rejected" 400 "$C"
 
 echo

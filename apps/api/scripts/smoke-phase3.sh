@@ -20,7 +20,7 @@ CTOK2=$(login customer2@rabto.local 'Passw0rd!23')
 setup_provider() { # $1 email  $2 name  $3 body -> R_TOK R_PROF R_USER
   local c
   c=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"$1\",\"password\":\"Passw0rd!23\",\"name\":\"$2\",\"role\":\"PROVIDER\"}")
+    -d "{\"email\":\"$1\",\"password\":\"Passw0rd!23\",\"name\":\"$2\",\"role\":\"PROVIDER\",\"phone\":\"010$(printf %08d $((RANDOM*RANDOM%100000000)))\",\"tradeSlugs\":[\"plumbing\"],\"areaSlugs\":[\"maabda\"]}")
   check "register $1" 201 "$c"
   R_TOK=$(bf "d['accessToken']"); R_USER=$(bf "d['user']['id']")
   c=$(code -X PUT "$BASE/providers/me" -H "Authorization: Bearer $R_TOK" -H 'Content-Type: application/json' -d "$3")

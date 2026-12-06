@@ -55,15 +55,111 @@ export class AdminService {
     }
 
     // ===== الصنايعية =====
-    async providers(status: string | undefined, page = 1) {
+    private providerWhere(status?: string, q?: string) {
         const where: any = { user: { deletedAt: null } };
         if (status) where.status = status;
+        if (q && q.trim()) {
+            const t = q.trim();
+            where.OR = [
+                { user: { name: { contains: t, mode: 'insensitive' } } },
+                { user: { email: { contains: t, mode: 'insensitive' } } },
+                { user: { phone: { contains: t } } },
+                { workshopName: { contains: t, mode: 'insensitive' } },
+            ];
+        }
+        return where;
+    }
+
+    private csv(rows: (string | number | null | undefined)[][]) {
+        const cell = (v: string | number | null | undefined) => {
+            let s = v == null ? '' : String(v);
+            if (/^[=+\-@]/.test(s)) s = "'" + s; // منع تنفيذ معادلات في Excel
+            return '"' + s.replace(/"/g, '""') + '"';
+        };
+        // BOM عشان Excel يقرأ العربي صح
+        return '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+    }
+
+    async providersCsv(status?: string, q?: string) {
+        const rows = await this.prisma.providerProfile.findMany({
+            where: this.providerWhere(status, q),
+            select: {
+                status: true, workshopName: true, workingHours: true, createdAt: true,
+                user: { select: { name: true, phone: true, email: true } },
+                trades: { select: { trade: { select: { nameAr: true } } } },
+                areas: { select: { area: { select: { nameAr: true } } } },
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 5000,
+        });
+        const head = ['الاسم', 'الموبايل', 'الإيميل', 'التخصصات', 'المناطق', 'اسم الورشة', 'مواعيد الشغل', 'الحالة', 'تاريخ التسجيل'];
+        const body = rows.map((r) => [
+            r.user.name, r.user.phone, r.user.email,
+            r.trades.map((t) => t.trade.nameAr).join(' - '), r.areas.map((a) => a.area.nameAr).join(' - '),
+            r.workshopName, r.workingHours, r.status, r.createdAt.toISOString(),
+        ]);
+        return this.csv([head, ...body]);
+    }
+
+    private shopWhere(status?: string, q?: string) {
+        const where: any = { deletedAt: null };
+        if (status) where.status = status;
+        if (q && q.trim()) {
+            const t = q.trim();
+            where.OR = [
+                { nameAr: { contains: t, mode: 'insensitive' } },
+                { category: { contains: t, mode: 'insensitive' } },
+                { phone: { contains: t } },
+                { owner: { name: { contains: t, mode: 'insensitive' } } },
+            ];
+        }
+        return where;
+    }
+
+    async shops(status: string | undefined, q: string | undefined, page = 1) {
+        const where = this.shopWhere(status, q);
+        const [count, rows] = await Promise.all([
+            this.prisma.shop.count({ where }),
+            this.prisma.shop.findMany({
+                where,
+                select: {
+                    id: true, nameAr: true, category: true, phone: true, workingHours: true, status: true,
+                    isOpen: true, createdAt: true, area: { select: { nameAr: true } },
+                    owner: { select: { name: true, email: true, phone: true } },
+                },
+                orderBy: { createdAt: 'asc' },
+                skip: (page - 1) * PAGE_SIZE,
+                take: PAGE_SIZE,
+            }),
+        ]);
+        return { count, page, pageSize: PAGE_SIZE, shops: rows };
+    }
+
+    async shopsCsv(status?: string, q?: string) {
+        const rows = await this.prisma.shop.findMany({
+            where: this.shopWhere(status, q),
+            select: {
+                nameAr: true, category: true, phone: true, workingHours: true, status: true, createdAt: true,
+                area: { select: { nameAr: true } }, owner: { select: { name: true, email: true, phone: true } },
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 5000,
+        });
+        const head = ['اسم المحل', 'النوع', 'المنطقة', 'موبايل المحل', 'مواعيد الشغل', 'اسم صاحب المحل', 'موبايل صاحب المحل', 'الحالة', 'تاريخ التسجيل'];
+        const body = rows.map((r) => [
+            r.nameAr, r.category, r.area?.nameAr, r.phone, r.workingHours, r.owner.name, r.owner.phone, r.status, r.createdAt.toISOString(),
+        ]);
+        return this.csv([head, ...body]);
+    }
+
+    async providers(status: string | undefined, page = 1, q?: string) {
+        const where: any = this.providerWhere(status, q);
         const [count, rows] = await Promise.all([
             this.prisma.providerProfile.count({ where }),
             this.prisma.providerProfile.findMany({
                 where,
                 select: {
-                    id: true, status: true, bio: true, workshopName: true, available: true,
+                    id: true, status: true, bio: true, workshopName: true, workingHours: true, available: true,
                     ratingAvg: true, jobsCount: true, createdAt: true, approvedAt: true,
                     user: { select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true } },
                     trades: { select: { trade: { select: { nameAr: true } } } },

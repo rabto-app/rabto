@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
@@ -69,8 +69,16 @@ export class AdminController {
     // ===== الصنايعية =====
     @Perm('providers.review')
     @Get('providers')
-    providers(@Query('status') status?: string, @Query('page') page?: string) {
-        return this.admin.providers(status, Number(page) || 1);
+    providers(@Query('status') status?: string, @Query('page') page?: string, @Query('q') q?: string) {
+        return this.admin.providers(status, Number(page) || 1, q);
+    }
+
+    @Perm('providers.review')
+    @Get('providers-export')
+    @Header('Content-Type', 'text/csv; charset=utf-8')
+    @Header('Content-Disposition', 'attachment; filename="rabto-providers.csv"')
+    providersExport(@Query('status') status?: string, @Query('q') q?: string) {
+        return this.admin.providersCsv(status, q);
     }
 
     @Perm('providers.review')
@@ -93,8 +101,14 @@ export class AdminController {
     @Post('providers/:id/approve')
     async approve(@Param('id') id: string, @CurrentUser() user: AuthUser, @Req() req: any) {
         if (!isUuid(id)) throw new NotFoundException('الصنايعي مش موجود');
-        const profile = await this.prisma.providerProfile.findUnique({ where: { id } });
+        const profile = await this.prisma.providerProfile.findUnique({
+            where: { id },
+            include: { _count: { select: { trades: true, areas: true } } },
+        });
         if (!profile) throw new NotFoundException('الصنايعي مش موجود');
+        if (!profile._count.trades || !profile._count.areas) {
+            throw new BadRequestException('مينفعش يتعتمد قبل ما يحدد تخصصه ومناطق شغله');
+        }
         const updated = await this.prisma.providerProfile.update({
             where: { id },
             data: { status: 'VERIFIED', approvedById: user.id, approvedAt: new Date() },
@@ -147,6 +161,20 @@ export class AdminController {
     }
 
     // ===== دليل المحلات (RABTO Market) =====
+    @Perm('shops.review')
+    @Get('shops')
+    shops(@Query('status') status?: string, @Query('q') q?: string, @Query('page') page?: string) {
+        return this.admin.shops(status, q, Number(page) || 1);
+    }
+
+    @Perm('shops.review')
+    @Get('shops-export')
+    @Header('Content-Type', 'text/csv; charset=utf-8')
+    @Header('Content-Disposition', 'attachment; filename="rabto-shops.csv"')
+    shopsExport(@Query('status') status?: string, @Query('q') q?: string) {
+        return this.admin.shopsCsv(status, q);
+    }
+
     @Perm('shops.review')
     @Get('shops/pending')
     pendingShops() {

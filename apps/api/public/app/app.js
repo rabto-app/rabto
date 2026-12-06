@@ -79,14 +79,12 @@ async function api(path, opts = {}) {
   return data;
 }
 
-async function doLogin(email, pass) {
-  const data = await api('/auth/login', { method: 'POST', body: { email, password: pass }, auth: false });
+async function doLogin(identifier, pass) {
+  const data = await api('/auth/login', { method: 'POST', body: { identifier, password: pass }, auth: false });
   saveSession(data);
 }
 
-async function doRegister(name, email, pass, role, phone) {
-  const body = { name, email, password: pass, role };
-  if (phone) body.phone = phone;
+async function doRegister(body) {
   const data = await api('/auth/register', { method: 'POST', body, auth: false });
   saveSession(data);
 }
@@ -108,6 +106,10 @@ const TABS = {
     { key: 'shops', icon: '🏪', label: 'المحلات' },
     { key: 'me', icon: '👤', label: 'حسابي' },
   ],
+  SHOP_OWNER: [
+    { key: 'myshop', icon: '🏪', label: 'محلي' },
+    { key: 'me', icon: '👤', label: 'حسابي' },
+  ],
   PROVIDER: [
     { key: 'jobs', icon: '📋', label: 'الشغل' },
     { key: 'profile', icon: '🛠️', label: 'ملفي' },
@@ -120,8 +122,9 @@ function showMain() {
   $('#auth').hidden = true;
   $('#main').hidden = false;
   const isProvider = role() === 'PROVIDER';
-  $('#hello').textContent = isProvider ? 'أهلاً يا صنايعي' : 'أهلاً بيك';
-  $('#sub').textContent = isProvider ? 'شغلك اللي جاي وعروضك' : 'اطلب خدمة وتابع الصنايعي';
+  const isShop = role() === 'SHOP_OWNER';
+  $('#hello').textContent = isProvider ? 'أهلاً يا صنايعي' : isShop ? 'أهلاً يا صاحب المحل' : 'أهلاً بيك';
+  $('#sub').textContent = isProvider ? 'شغلك اللي جاي وعروضك' : isShop ? 'بيانات محلك' : 'اطلب خدمة وتابع الصنايعي';
   $('#tabs').innerHTML = (TABS[role()] || TABS.CUSTOMER)
     .map((t) => `<a data-tab="${t.key}">${ICONS[t.key] || ''}${esc(t.label)}</a>`).join('');
   document.querySelectorAll('#tabs a').forEach((a) => { a.onclick = () => tab(a.dataset.tab); });
@@ -136,6 +139,7 @@ function tab(key) {
   if (key === 'jobs') return screenJobs();
   if (key === 'shops') return screenShops();
   if (key === 'profile') return screenProviderProfile();
+  if (key === 'myshop') return screenMyShop();
   if (key === 'me') return screenMe();
 }
 
@@ -407,18 +411,29 @@ async function sendMessage(id) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+async function pendingNotice() {
+  try {
+    const me = await api('/providers/me');
+    if (me.status === 'PENDING') return `<div class="item notice"><div class="title">حسابك مستني موافقة الإدارة</div>
+      <div class="muted">استلمنا بياناتك (تخصصك ومناطق شغلك). الإدارة بتراجعها، وبعد الاعتماد الطلبات المناسبة ليك هتظهر هنا في تبويب «الشغل». مفيش حاجة مطلوبة منك دلوقتي.</div></div>`;
+    if (me.status === 'REJECTED') return `<div class="item notice"><div class="title">الحساب اترفض</div><div class="muted">كلّم الإدارة لو حابب تعرف السبب.</div></div>`;
+  } catch {}
+  return '';
+}
+
 async function screenJobs() {
   loading();
   try {
+    const notice = await pendingNotice();
     const data = await api('/requests/me');
     const rows = data.requests || [];
-    $('#view').innerHTML = rows.length ? rows.map((r) => `
+    $('#view').innerHTML = notice + (rows.length ? rows.map((r) => `
       <div class="item" data-open="${r.id}">
         <div class="row"><span class="title">${esc(r.trade?.nameAr || r.trade || '')} — ${esc(r.area?.nameAr || r.area || '')}</span>${badge(r.status)}</div>
         <div class="muted">${esc(r.note || '')}</div>
         <div class="row"><span class="muted">${esc(r.code || '')}</span>
           ${r.assignmentStatus ? `<span class="muted">توجيه: ${esc(ST[r.assignmentStatus] || r.assignmentStatus)}</span>` : ''}</div>
-      </div>`).join('') : '<div class="empty">مفيش شغل موجه لك دلوقتي. خلّي ملفك معتمد ومتاح عشان يوصلك طلبات.</div>';
+      </div>`).join('') : '<div class="empty">مفيش شغل موجه لك دلوقتي.</div>');
     document.querySelectorAll('[data-open]').forEach((el) => { el.onclick = () => openRequest(el.dataset.open); });
   } catch (e) { errorBox(e); }
 }
@@ -442,12 +457,15 @@ async function screenProviderProfile() {
       <div class="item"><div class="title">مناطق شغلي</div>
         <div class="chips" id="a-chips">${areaList.map((a) => `<span class="chip ${myAreas.includes(a.slug) ? 'on' : ''}" data-a="${esc(a.slug)}">${esc(a.nameAr)}</span>`).join('')}</div>
       </div>
+      <div class="item"><div class="title">بيانات الورشة</div>
+        <label class="muted">اسم الورشة</label><input id="p-workshop" value="${esc(me.workshopName || '')}" />
+        <label class="muted">مواعيد الشغل</label><input id="p-hours" value="${esc(me.workingHours || '')}" placeholder="مثال: كل يوم من 9 لـ 9، الجمعة إجازة" /></div>
       <button class="btn primary" id="save-profile">حفظ الملف</button>`;
     $('#save-profile').onclick = async () => {
       const tradeSlugs = Array.from(document.querySelectorAll('#t-chips .chip.on')).map((c) => c.dataset.t);
       const areaSlugs = Array.from(document.querySelectorAll('#a-chips .chip.on')).map((c) => c.dataset.a);
       try {
-        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs } });
+        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs, workshopName: $('#p-workshop').value.trim() || undefined, workingHours: $('#p-hours').value.trim() || undefined } });
         toast('الملف اتحفظ', 'ok');
       } catch (e) { toast(e.message, 'err'); }
     };
@@ -493,6 +511,7 @@ async function openShop(slug) {
         <div class="muted">${esc(shop.category)} · ${esc(shop.area?.nameAr || '')}</div>
         ${shop.descriptionAr ? `<div>${esc(shop.descriptionAr)}</div>` : ''}
         ${shop.phone ? `<div class="muted">تليفون: ${esc(shop.phone)}</div>` : ''}
+        ${shop.workingHours ? `<div class="muted">مواعيد الشغل: ${esc(shop.workingHours)}</div>` : ''}
       </div>
       <div class="item"><div class="title">المنتجات (${(products.products || []).length})</div>
         ${(products.products || []).map((p) => `<div class="row" style="border-top:1px solid var(--line);padding-top:8px">
@@ -503,10 +522,31 @@ async function openShop(slug) {
   } catch (e) { errorBox(e); }
 }
 
+async function screenMyShop() {
+  loading();
+  try {
+    const data = await api('/market/my-shops');
+    const shops = data.shops || [];
+    $('#view').innerHTML = shops.map((s) => `
+      <div class="item">
+        <div class="row"><span class="title">${esc(s.nameAr)}</span>${badge(s.status)}</div>
+        <div class="muted">${esc(s.category)} · ${esc(s.area?.nameAr || '')}</div>
+        ${s.phone ? `<div class="muted">تليفون: ${esc(s.phone)}</div>` : ''}
+        ${s.workingHours ? `<div class="muted">مواعيد الشغل: ${esc(s.workingHours)}</div>` : ''}
+      </div>
+      ${s.status === 'PENDING' ? `<div class="item notice"><div class="title">محلك مستني موافقة الإدارة</div>
+        <div class="muted">استلمنا بيانات المحل. الإدارة بتراجعها، وبعد الاعتماد المحل هيظهر للناس في دليل المحلات. مفيش حاجة مطلوبة منك دلوقتي.</div></div>` : ''}
+      ${s.status === 'VERIFIED' ? '<div class="item notice"><div class="title">محلك معتمد وظاهر في الدليل</div></div>' : ''}
+      ${s.status === 'REJECTED' ? '<div class="item notice"><div class="title">طلب المحل اترفض</div><div class="muted">كلّم الإدارة لو حابب تعرف السبب.</div></div>' : ''}
+    `).join('') || '<div class="empty">مفيش محل مسجّل على حسابك.</div>';
+  } catch (e) { errorBox(e); }
+}
+
 function screenMe() {
   $('#view').innerHTML = `
     <div class="item">
-      <div class="row"><span class="title">${esc(state.me.name || state.me.email || 'حسابي')}</span><span class="badge">${role() === 'PROVIDER' ? 'صنايعي' : 'عميل'}</span></div>
+      <div class="row"><span class="title">${esc(state.me.name || state.me.email || 'حسابي')}</span><span class="badge">${role() === 'PROVIDER' ? 'صنايعي' : role() === 'SHOP_OWNER' ? 'صاحب محل' : 'عميل'}</span></div>
+      <div class="muted">${esc(state.me.phone || '')}</div>
       <div class="muted">${esc(state.me.email || '')}</div>
     </div>
     <div class="item">
@@ -532,46 +572,96 @@ async function boot() {
     try { await doLogin($('#l-email').value.trim(), $('#l-pass').value); showMain(); }
     catch (err) { $('#l-err').textContent = err.message; $('#l-err').hidden = false; }
   };
-  // ===== التسجيل خطوة بخطوة (3 خطوات) =====
+  // ===== التسجيل خطوة بخطوة =====
+  const phoneOk = (p) => /^01[0125][0-9]{8}$/.test(p);
+  const normPhone = (raw) => {
+    let s = String(raw).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\s\-()]/g, '');
+    if (s.startsWith('+')) s = s.slice(1);
+    if (s.startsWith('0020')) s = s.slice(4);
+    if (s.startsWith('20') && s.length === 12) s = '0' + s.slice(2);
+    if (/^1[0125][0-9]{8}$/.test(s)) s = '0' + s;
+    return s;
+  };
+  const pickedRole = () => document.querySelector('input[name=role]:checked').value;
   const regStep = (n) => {
-    for (const i of [1, 2, 3]) $('#r-step-' + i).hidden = i !== n;
-    document.querySelectorAll('#r-steps .dot').forEach((d, i) => d.classList.toggle('on', i < n));
+    for (const i of [1, 2, 3, 4]) $('#r-step-' + i).hidden = i !== n;
+    const total = pickedRole() === 'CUSTOMER' ? 3 : 4;
+    document.querySelectorAll('#r-steps .dot').forEach((d, i) => { d.hidden = i >= total; d.classList.toggle('on', i < n); });
     $('#r-err').hidden = true;
-    const first = $('#r-step-' + n).querySelector('input');
+    const first = $('#r-step-' + n).querySelector('input:not([type=radio])');
     if (first) setTimeout(() => first.focus(), 50);
   };
   const regError = (msg) => { $('#r-err').textContent = msg; $('#r-err').hidden = false; };
-  // الخروج أو فتح شاشة الدخول من جديد يرجّع التسجيل لأول خطوة وينضّف الحقول
   window.__regReset = () => {
     $('#register-form').reset();
     const note = $('#f-loc-note'); if (note) { note.hidden = true; note.textContent = ''; }
     const st = $('#f-loc-state'); if (st) st.textContent = '';
     regStep(1);
   };
+  let lists = null;
+  const loadLists = async () => {
+    if (lists) return lists;
+    const [t, a] = await Promise.all([api('/trades', { auth: false }), api('/areas', { auth: false })]);
+    lists = { trades: Array.isArray(t) ? t : t.trades || [], areas: Array.isArray(a) ? a : a.areas || [] };
+    $('#r-trades').innerHTML = lists.trades.map((x) => `<span class="chip" data-t="${esc(x.slug)}">${esc(x.nameAr)}</span>`).join('');
+    $('#r-areas').innerHTML = lists.areas.map((x) => `<span class="chip" data-a="${esc(x.slug)}">${esc(x.nameAr)}</span>`).join('');
+    $('#r-shop-area').innerHTML = '<option value="">اختار المنطقة</option>' + lists.areas.map((x) => `<option value="${esc(x.slug)}">${esc(x.nameAr)}</option>`).join('');
+    document.querySelectorAll('#r-trades .chip, #r-areas .chip').forEach((c) => { c.onclick = () => c.classList.toggle('on'); });
+    return lists;
+  };
   $('#r-next-1').onclick = () => {
     const name = $('#r-name').value.trim();
-    const email = $('#r-email').value.trim();
     if (name.length < 2) return regError('اكتب اسمك (حرفين على الأقل)');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return regError('الإيميل مش مظبوط');
+    if (!phoneOk(normPhone($('#r-phone').value))) return regError('رقم الموبايل لازم يكون 11 رقم بيبدأ بـ 01');
     regStep(2);
   };
   $('#r-next-2').onclick = () => {
-    const phone = $('#r-phone').value.replace(/\s+/g, '');
-    const pass = $('#r-pass').value;
-    if (phone && !/^\+?[0-9]{8,15}$/.test(phone)) return regError('رقم الموبايل لازم يكون أرقام بس');
-    if (pass.length < 8) return regError('كلمة السر لازم 8 حروف على الأقل');
+    const email = $('#r-email').value.trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return regError('الإيميل مش مظبوط، أو سيبه فاضي');
+    if ($('#r-pass').value.length < 8) return regError('كلمة السر لازم 8 حروف على الأقل');
     regStep(3);
   };
+  $('#r-next-3').onclick = async () => {
+    const r = pickedRole();
+    if (r === 'CUSTOMER') return $('#register-form').requestSubmit();
+    try { await loadLists(); } catch (e) { return regError(e.message); }
+    $('#r-prov-box').hidden = r !== 'PROVIDER';
+    $('#r-shop-box').hidden = r !== 'SHOP_OWNER';
+    regStep(4);
+  };
+  document.querySelectorAll('input[name=role]').forEach((el) => { el.onchange = () => regStep(3); });
   $('#r-back-2').onclick = () => regStep(1);
   $('#r-back-3').onclick = () => regStep(2);
+  $('#r-back-4').onclick = () => regStep(3);
   $('#register-form').onsubmit = async (e) => {
     e.preventDefault(); $('#r-err').hidden = true;
-    const rolePick = document.querySelector('input[name=role]:checked').value;
-    const phone = $('#r-phone').value.replace(/\s+/g, '');
+    const r = pickedRole();
+    const body = { name: $('#r-name').value.trim(), phone: normPhone($('#r-phone').value), password: $('#r-pass').value, role: r };
+    const email = $('#r-email').value.trim();
+    if (email) body.email = email;
+    if (r !== 'CUSTOMER') {
+      const hours = $('#r-hours').value.trim();
+      if (hours) body.workingHours = hours;
+    }
+    if (r === 'PROVIDER') {
+      body.tradeSlugs = Array.from(document.querySelectorAll('#r-trades .chip.on')).map((c) => c.dataset.t);
+      body.areaSlugs = Array.from(document.querySelectorAll('#r-areas .chip.on')).map((c) => c.dataset.a);
+      if (!body.tradeSlugs.length) return regError('اختار تخصصك على الأقل');
+      if (!body.areaSlugs.length) return regError('اختار منطقة شغل على الأقل');
+      const w = $('#r-workshop').value.trim(); if (w) body.workshopName = w;
+    }
+    if (r === 'SHOP_OWNER') {
+      body.shopName = $('#r-shop-name').value.trim();
+      body.shopCategory = $('#r-shop-cat').value.trim();
+      body.shopAreaSlug = $('#r-shop-area').value;
+      if (body.shopName.length < 2) return regError('اكتب اسم المحل');
+      if (body.shopCategory.length < 2) return regError('اكتب نوع المحل');
+      if (!body.shopAreaSlug) return regError('اختار منطقة المحل');
+    }
     try {
-      await doRegister($('#r-name').value.trim(), $('#r-email').value.trim(), $('#r-pass').value, rolePick, phone);
+      await doRegister(body);
       showMain();
-    } catch (err) { regError(err.message); regStep(2); }
+    } catch (err) { regError(err.message); }
   };
   $('#logout').onclick = logout;
   $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };

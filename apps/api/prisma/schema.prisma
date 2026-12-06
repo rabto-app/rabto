@@ -14,6 +14,7 @@ datasource db {
 enum Role {
   CUSTOMER
   PROVIDER
+  SHOP_OWNER
   ADMIN
   STAFF
 }
@@ -183,6 +184,7 @@ model ProviderProfile {
   userId       String         @unique @db.Uuid
   bio          String?
   workshopName String?
+  workingHours String?
   priceMode    PriceMode      @default(FIXED)
   status       ProviderStatus @default(PENDING)
   available    Boolean        @default(true)
@@ -422,6 +424,7 @@ model Shop {
   category      String
   descriptionAr String?
   phone         String?
+  workingHours  String?
   areaId        String?    @db.Uuid
   logoUrl       String?
   status        ShopStatus @default(PENDING)

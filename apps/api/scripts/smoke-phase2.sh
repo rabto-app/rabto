@@ -19,7 +19,7 @@ C=$(code "$BASE/areas");  check "GET /areas" 200 "$C"; check "areas count" 5 "$(
 
 echo "== 2) صنايعي جديد يسجل — المفروض يتعمل له ملف PENDING"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-  -d '{"email":"provider2@rabto.local","password":"Passw0rd!23","name":"أسطى تجريبي","role":"PROVIDER"}')
+  -d '{"email":"provider2@rabto.local","phone":"01000002001","password":"Passw0rd!23","name":"أسطى تجريبي","role":"PROVIDER","tradeSlugs":["plumbing"],"areaSlugs":["maabda"]}')
 check "POST /auth/register (PROVIDER)" 201 "$C"
 P2TOK=$(bf "d['accessToken']"); [ -n "$P2TOK" ] && echo "PASS  provider token issued" && PASS=$((PASS+1)) || { echo "FAIL  provider token issued"; FAIL=$((FAIL+1)); }
 C=$(code "$BASE/providers/me" -H "Authorization: Bearer $P2TOK"); check "GET /providers/me" 200 "$C"
@@ -74,7 +74,7 @@ C=$(code "$BASE/providers?trade=carpentry&area=maabda"); check "search other tra
 
 echo "== 13) صنايعي تاني يترفض — يفضل بره البحث"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
-  -d '{"email":"provider3@rabto.local","password":"Passw0rd!23","name":"أسطى مرفوض","role":"PROVIDER"}')
+  -d '{"email":"provider3@rabto.local","phone":"01000002002","password":"Passw0rd!23","name":"أسطى مرفوض","role":"PROVIDER","tradeSlugs":["plumbing"],"areaSlugs":["maabda"]}')
 check "register provider3" 201 "$C"
 P3TOK=$(bf "d['accessToken']")
 C=$(code -X PUT "$BASE/providers/me" -H "Authorization: Bearer $P3TOK" -H 'Content-Type: application/json' \
