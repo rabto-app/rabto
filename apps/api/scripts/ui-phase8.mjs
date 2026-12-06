@@ -39,7 +39,7 @@ await a.type('#r-phone', '01033334444');
 await shot(a, '01-provider-signup-step1');
 await a.click('#r-next-1');
 await a.waitForSelector('#r-step-2:not([hidden])');
-check('step2 email optional', false, await a.$eval('#r-email', (e) => e.required));
+check('no email field at signup', 0, await a.$$eval('#r-email', (e) => e.length));
 await a.type('#r-pass', 'Passw0rd!23');
 await a.click('#r-next-2');
 await a.waitForSelector('#r-step-3:not([hidden])');

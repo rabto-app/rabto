@@ -616,8 +616,6 @@ async function boot() {
     regStep(2);
   };
   $('#r-next-2').onclick = () => {
-    const email = $('#r-email').value.trim();
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return regError('الإيميل مش مظبوط، أو سيبه فاضي');
     if ($('#r-pass').value.length < 8) return regError('كلمة السر لازم 8 حروف على الأقل');
     regStep(3);
   };
@@ -637,8 +635,6 @@ async function boot() {
     e.preventDefault(); $('#r-err').hidden = true;
     const r = pickedRole();
     const body = { name: $('#r-name').value.trim(), phone: normPhone($('#r-phone').value), password: $('#r-pass').value, role: r };
-    const email = $('#r-email').value.trim();
-    if (email) body.email = email;
     if (r !== 'CUSTOMER') {
       const hours = $('#r-hours').value.trim();
       if (hours) body.workingHours = hours;
