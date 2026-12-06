@@ -1,0 +1,240 @@
+RABTO — المرحلة 7: لوحة إدارة كاملة على نفس الـ API
+اعتماد الصنايعية والمحلات، متابعة الطلبات والتوجيه، الشكاوى، إيقاف/تنشيط الحسابات، موظفين بصلاحيات، تقارير، وسجل إدارة
+date(UTC): 2026-12-06T04:59:19Z
+node: v22.23.5 · chrome: Google Chrome 157.0.8103.78 
+database: Postgres محلي عبر PGlite على 127.0.0.1:5433 — مفيش Docker في بيئة الاختبار
+
+=== npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:5433"
+
+3 migrations found in prisma/migrations
+
+Applying migration `20261205200000_init`
+Applying migration `20261206060000_market`
+Applying migration `20261206080000_admin_panel`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261205200000_init/
+    └─ migration.sql
+  └─ 20261206060000_market/
+    └─ migration.sql
+  └─ 20261206080000_admin_panel/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+=== seed: مدير + تخصصات ومناطق + بيانات تجريبية وهمية
+admin created: admin@rabto.local
+password (shown once): Admin#2026pass
+trades: 8 · areas: 5
+demo seed done:
+  users: 21
+  providers: 8
+  shops: 4 · products: 5
+  requests: 12 · offers: 8 · ratings: 3
+  complaints: 3
+  staff: 2 · permissions: 4
+demo password for all demo accounts: Demo#2026pass
+
+=== GET /api/v1/health + اللوحة على نفس الخادم
+{"status":"ok","service":"rabto-api","version":"0.1.0","phase":"phase-7-admin-panel","db":"up","uptimeSeconds":1,"time":"2026-12-06T04:59:30.042Z"}
+HTTP 200
+GET /admin -> 301
+GET /admin/ -> 200
+GET /admin/app.js -> 200
+GET /admin/styles.css -> 200
+
+=== bash scripts/smoke-phase7.sh
+== 0) دخول: مدير، موظفين، وعميل
+PASS  دخول المدير (200)
+PASS  دخول موظف المراجعة (200)
+PASS  دخول موظف خدمة العملاء (200)
+PASS  دخول عميل (200)
+PASS  دخول عميل تاني (200)
+== 1) هوية اللوحة وصلاحياتها
+PASS  المدير: /admin/me (200)
+PASS  دور المدير (ADMIN)
+PASS  المدير عنده كل الصلاحيات (6)
+PASS  الموظف: /admin/me (200)
+PASS  دور الموظف (STAFF)
+PASS  صلاحيات موظف المراجعة (3)
+PASS  عميل على /admin/me (403)
+PASS  /admin/me بدون توكن (401)
+== 2) الصلاحيات بتتفحص على الخادم مش في المتصفح
+PASS  موظف عنده providers.review (200)
+PASS  عدد المستنيين (3)
+PASS  موظف بدون providers.review (403)
+PASS  اعتماد بدون صلاحية (403)
+PASS  اعتماد بصلاحية (201)
+PASS  حالة الصنايعي بعد الاعتماد (VERIFIED)
+PASS  قائمة المحلات للموظف (200)
+PASS  محلات مستنية (2)
+PASS  المحلات لموظف بدون صلاحية (403)
+PASS  اعتماد محل من اللوحة (201)
+PASS  الشكاوى لموظف المراجعة (403)
+PASS  الشكاوى لخدمة العملاء (200)
+PASS  التقارير لموظف المراجعة (403)
+PASS  الطلبات لموظف المراجعة (200)
+PASS  الطلبات لخدمة العملاء (403)
+PASS  الموظفين مقفولين على المدير (403)
+PASS  الحسابات بدون users.manage (403)
+== 3) إدارة الموظفين والصلاحيات
+PASS  قائمة الموظفين (200)
+PASS  عدد الموظفين (2)
+PASS  إنشاء موظف (201)
+PASS  دخول الموظف الجديد (200)
+PASS  الموظف الجديد يشوف الطلبات (200)
+PASS  الموظف الجديد مش بيشوف الصنايعية (403)
+PASS  تزويد صلاحية (200)
+PASS  الصلاحية سريت فورًا (نفس التوكن) (200)
+PASS  سحب كل الصلاحيات (200)
+PASS  الموظف اتقفل بعد السحب (403)
+PASS  صلاحية غير معروفة (400)
+PASS  إيميل موظف مكرر (400)
+PASS  موظف بيحاول يعمل موظف (403)
+== 4) سجل الإدارة بيسجل كل قرار
+PASS  سجل الإدارة (200)
+PASS  فيه اعتماد صنايعي (True)
+PASS  فيه اعتماد محل (True)
+PASS  فيه إنشاء موظف (True)
+PASS  مين عمل الحركة مسجل (True)
+== 5) متابعة الطلبات والتوجيه
+PASS  كل الطلبات (200)
+PASS  عدد الطلبات (12)
+PASS  فلتر الحالة (200)
+PASS  طلبات متقيّمة (3)
+PASS  بحث برقم الطلب (200)
+PASS  نتيجة واحدة (1)
+PASS  تفاصيل الطلب (200)
+PASS  توجيه واحد (1)
+PASS  عرض واحد (1)
+PASS  رسايل الشات (2)
+PASS  اسم الصنايعي في التوجيه (True)
+PASS  طلب مش موجود (404)
+PASS  تقفيل العروض المنتهية من اللوحة (201)
+== 6) الشكاوى من العميل للوحة
+PASS  شكوى عميل مش صاحب الطلب (404)
+PASS  إنشاء شكوى على طلبه (201)
+PASS  حالة الشكوى (OPEN)
+PASS  موضوع قصير جدًا (400)
+PASS  شكاوى العميل (200)
+PASS  الشكوى ظاهرة للعميل (True)
+PASS  الشكاوى في اللوحة (200)
+PASS  عدد الشكاوى (4)
+PASS  استلام الشكوى (201)
+PASS  حالتها بعد الاستلام (IN_PROGRESS)
+PASS  قفل الشكوى (201)
+PASS  حالة الشكوى بعد القفل (CLOSED)
+PASS  قفل شكوى مقفولة (400)
+PASS  وصل للعميل إشعار القفل (True)
+PASS  وصل للعميل إشعار الاستلام (True)
+== 7) إيقاف وتنشيط الحسابات
+PASS  بحث عن حساب (200)
+PASS  نتيجة واحدة (1)
+PASS  إيقاف بدون users.manage (403)
+PASS  إيقاف الحساب (201)
+PASS  حالة الحساب (SUSPENDED)
+PASS  السبب متسجل (إساءة استخدام في الشات)
+PASS  التوكن القديم اترفض فورًا (403)
+PASS  دخول حساب موقوف (403)
+PASS  تنشيط الحساب (201)
+PASS  حالة الحساب بعد التنشيط (ACTIVE)
+PASS  دخول بعد التنشيط (200)
+PASS  العميل رجع يستخدم حسابه (200)
+PASS  إيقاف حساب المدير نفسه (400)
+PASS  إعادة تنشيط حساب نشط (400)
+PASS  إيقاف موظف (201)
+PASS  توكن الموظف الموقوف (403)
+PASS  تنشيط الموظف (201)
+PASS  الموظف رجع (نفس التوكن) (200)
+== 8) التقارير والإحصائيات
+PASS  الإحصائيات (200)
+PASS  إجمالي الطلبات (12)
+PASS  عدد التقييمات (3)
+PASS  متوسط التقييم (4.67)
+PASS  صنايعية معتمدين (5)
+PASS  محلات معتمدة (3)
+PASS  منتجات نشطة (5)
+PASS  آخر 14 يوم (14)
+PASS  أعلى المناطق (True)
+PASS  أعلى صنايعية (True)
+PASS  شكاوى مقفولة (2)
+== 9) اللوحة نفسها بتتقدّم من نفس الخادم
+PASS  صفحة اللوحة (200)
+PASS  عنوان اللوحة (True)
+PASS  ملف الواجهة (200)
+PASS  الواجهة بتكلم /api/v1 (True)
+PASS  ملف التنسيق (200)
+PASS  هوية RABTO في التنسيق (True)
+PASS  تحويل /admin لـ /admin/ (301)
+PASS  محاولة قراءة ملف برة مجلد اللوحة (404)
+
+RESULT pass=113 fail=0
+
+=== صور حقيقية للشاشات (scripts/screenshots-phase7.mjs)
+saved 01-login.png
+saved 02-dashboard.png
+saved 03-providers-pending.png
+saved 04-providers-verified.png
+saved 05-shops-pending.png
+saved 06-requests.png
+saved 07-request-detail.png
+saved 08-complaints.png
+saved 09-accounts.png
+saved 10-suspend-reason.png
+saved 11-staff.png
+saved 12-reports.png
+saved 13-staff-view-limited.png
+saved 14-staff-denied-ui.png
+console/page errors: ["console: Failed to load resource: the server responded with a status of 404 (Not Found)"]
+
+=== سجل الإدارة بعد الاختبار
+عدد الحركات: 11
+{
+  "provider.approve": 1,
+  "shop.approve": 1,
+  "staff.create": 1,
+  "staff.permissions": 2,
+  "complaint.claim": 1,
+  "complaint.close": 1,
+  "user.suspend": 2,
+  "user.reactivate": 2
+}
+آخر 8 حركات:
+  staff.permissions · مدير النظام (ADMIN) · {"to":["requests.view","providers.review"],"from":["requests.view"]}
+  staff.permissions · مدير النظام (ADMIN) · {"to":[],"from":["requests.view","providers.review"]}
+  complaint.claim · أحمد (خدمة العملاء) (STAFF) · {"to":"IN_PROGRESS","from":"OPEN"}
+  complaint.close · أحمد (خدمة العملاء) (STAFF) · {"to":"CLOSED","from":"IN_PROGRESS","note":"اتواصلنا مع الصنايعي واتفقنا على إعادة الشغل"}
+  user.suspend · مدير النظام (ADMIN) · {"to":"SUSPENDED","from":"ACTIVE","reason":"إساءة استخدام في الشات"}
+  user.reactivate · مدير النظام (ADMIN) · {"to":"ACTIVE","from":"SUSPENDED"}
+  user.suspend · مدير النظام (ADMIN) · {"to":"SUSPENDED","from":"ACTIVE","reason":"إيقاف موظف"}
+  user.reactivate · مدير النظام (ADMIN) · {"to":"ACTIVE","from":"SUSPENDED"}
+
+=== حالة قاعدة البيانات
+حسابات: [["ADMIN",1],["CUSTOMER",10],["PROVIDER",8],["STAFF",3]]
+موظفين وصلاحيات: 3 موظف · 4 صلاحية ممنوحة
+صنايعية: [["REJECTED",1],["VERIFIED",5],["PENDING",2]]
+محلات: [["VERIFIED",3],["PENDING",1]]
+طلبات: [["RATED",3],["WORKING",2],["SEARCHING",2],["ON_WAY",1],["CANCELLED",2],["ACCEPTED",1],["DONE",1]]
+شكاوى: [["OPEN",1],["CLOSED",2],["IN_PROGRESS",1]]
+جلسات نشطة: 7
+
+=== الصور المحفوظة (docs/screenshots)
+01-login.png
+02-dashboard.png
+03-providers-pending.png
+04-providers-verified.png
+05-shops-pending.png
+06-requests.png
+07-request-detail.png
+08-complaints.png
+09-accounts.png
+10-suspend-reason.png
+11-staff.png
+12-reports.png
+13-staff-view-limited.png
+14-staff-denied-ui.png

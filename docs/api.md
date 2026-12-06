@@ -238,6 +238,80 @@
 كل اعتماد أو رفض بيتسجل: `actorId` (المدير)، `action` (`provider.approve` / `provider.reject`)،
 `entity` + `entityId`، `ip`، `userAgent`، و`meta` فيه الحالة القديمة والجديدة وسبب الرفض.
 
+## لوحة الإدارة (المرحلة 7)
+
+اللوحة نفسها بتتقدّم من نفس الخادم: `GET /admin/` ملفات ثابتة من `apps/api/public/admin` (HTML/CSS/JS من غير مكتبات خارجية)، و`GET /admin` بيعمل 301 لـ `/admin/`. كل نداءاتها على `/api/v1`.
+
+### هوية اللوحة
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/me` | دور الحساب وصلاحياته (`ADMIN` → كل الصلاحيات، `STAFF` → الممنوح له) |
+| GET | `/api/v1/admin/permissions` | كتالوج الصلاحيات وأسماؤها بالعربي |
+
+### الصلاحيات (بتتفحص على الخادم)
+
+| الصلاحية | بتفتح إيه |
+| --- | --- |
+| `providers.review` | `GET /admin/providers`, `GET /admin/providers/pending`, `POST /admin/providers/:id/approve` أو `/reject` |
+| `shops.review` | `GET /admin/shops/pending`, `POST /admin/shops/:id/approve` أو `/reject` |
+| `requests.view` | `GET /admin/requests`, `GET /admin/requests/:id`, `POST /admin/assignments/sweep` |
+| `complaints.manage` | `GET /admin/complaints`, `POST /admin/complaints/:id/claim` أو `/close` |
+| `users.manage` | `GET /admin/accounts`, `POST /admin/accounts/:id/suspend` أو `/reactivate` |
+| `reports.view` | `GET /admin/stats`, `GET /admin/audit` |
+
+`ADMIN` بيعدّي كل الفحوصات. `STAFF` لازم يكون عنده الصلاحية في `admin_permissions`، وإلا بياخد **403**. إدارة الموظفين (`/admin/staff`) للمدير الأساسي بس.
+
+### الطلبات ومتابعة التوجيه
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/requests?status=&q=&page=` | كل الطلبات: العميل، الصنايعي، الخدمة، المنطقة، الحالة، عدد العروض والرسايل وإعادة التوجيه، حالة التوجيه |
+| GET | `/api/v1/admin/requests/:id` | تفاصيل طلب: التوجيه بكل محاولاته، العروض بأسعارها، عدد الرسايل، التقييم، الشكاوى |
+| POST | `/api/v1/admin/assignments/sweep` | تشغيل تقفيل العروض المنتهية فورًا بدل ما تستنى الدورة التلقائية |
+
+المدير بيشوف ومش بيتدخل في الطلب نفسه: مفيش تعديل لحالة طلب من اللوحة، عشان الحالات تفضل ماشية بقواعد الطلب مش بضغطة إدارية.
+
+### الشكاوى
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| POST | `/api/v1/requests/:id/complaints` | العميل صاحب الطلب بس، بعد ما الشغل يبدأ (مش في `SEARCHING`/`ACCEPTED`) |
+| GET | `/api/v1/complaints/my` | شكاوى العميل بحالتها والرد عليها |
+| GET | `/api/v1/admin/complaints?status=&page=` | كل الشكاوى للإدارة |
+| POST | `/api/v1/admin/complaints/:id/claim` | `OPEN → IN_PROGRESS` وبيتسجل مين استلمها |
+| POST | `/api/v1/admin/complaints/:id/close` | `CLOSED` + ردّ بيوصل للعميل كإشعار `complaint.closed` |
+
+### الحسابات
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/accounts?role=&status=&q=&page=` | بحث وفلتر في كل الحسابات |
+| POST | `/api/v1/admin/accounts/:id/suspend` | `SUSPENDED` + سبب، وبيلغي كل جلسات الحساب |
+| POST | `/api/v1/admin/accounts/:id/reactivate` | `ACTIVE` وتنضيف السبب |
+
+قواعد: حساب `ADMIN` مش بيتوقف من اللوحة، ومحدش يوقف حسابه بنفسه، والحساب الموقوف توكنه بيترفض فورًا (403) والدخول بيترفض كمان.
+
+### الموظفين
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/staff` | الموظفين وصلاحياتهم |
+| POST | `/api/v1/admin/staff` | إنشاء موظف `{email,name,password,permissions[]}` |
+| PATCH | `/api/v1/admin/staff/:id/permissions` | استبدال صلاحيات الموظف (بيسري فورًا) |
+| DELETE | `/api/v1/admin/staff/:id` | إيقاف الموظف وإلغاء جلساته |
+
+صلاحية غير معروفة → 400، وإيميل مكرر → 400.
+
+### التقارير والسجل
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| GET | `/api/v1/admin/stats` | حسابات حسب الدور والحالة، صنايعية ومحلات وطلبات وعروض وشكاوى حسب الحالة، آخر 14 يوم، أعلى المناطق، أكتر صنايعية شغل، متوسط التقييم |
+| GET | `/api/v1/admin/audit?page=` | سجل الإدارة: الحركة، الموظف ودوره، الكيان، والتفاصيل قبل/بعد |
+
+كل قرار في اللوحة بيتسجل في `audit_logs`: `provider.approve`، `provider.reject`، `shop.approve`، `shop.reject`، `staff.create`، `staff.permissions`، `staff.deactivate`، `complaint.claim`، `complaint.close`، `user.suspend`، `user.reactivate`.
+
 ## الأخطاء
 
 | الكود | المعنى |

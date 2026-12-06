@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لوحة إدارة RABTO</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="login" class="login-wrap" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand-mark">RABTO</div>
+      <h1>لوحة إدارة RABTO</h1>
+      <p class="muted">دخول المدير أو الموظف المصرّح له</p>
+      <label>الإيميل
+        <input id="email" type="email" autocomplete="username" required placeholder="admin@rabto.local" />
+      </label>
+      <label>كلمة السر
+        <input id="password" type="password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="btn primary wide">دخول</button>
+      <p id="login-error" class="error" hidden></p>
+      <p class="muted small">كل الصلاحيات بتتفحص على الخادم. مفيش بيانات ثابتة في الواجهة.</p>
+    </form>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark small">RABTO</span>
+        <span class="brand-sub">لوحة الإدارة</span>
+      </div>
+      <nav id="nav"></nav>
+      <div class="sidebar-foot">
+        <div id="who" class="who"></div>
+        <button id="logout" class="btn ghost small wide">خروج</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <h2 id="page-title">لوحة المعلومات</h2>
+        <div class="topbar-actions">
+          <span id="phase" class="pill muted">RABTO Market</span>
+          <button id="refresh" class="btn ghost small">تحديث</button>
+        </div>
+      </header>
+      <section id="view" class="view"></section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <button id="modal-close" class="modal-x" aria-label="قفل">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>

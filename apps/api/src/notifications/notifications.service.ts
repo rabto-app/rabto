@@ -13,7 +13,11 @@ export type NotificationKind =
     | 'message.received'
     | 'rating.received'
     | 'shop.approved'
-    | 'shop.rejected';
+    | 'shop.rejected'
+    | 'complaint.received'
+    | 'complaint.closed'
+    | 'account.suspended'
+    | 'account.reactivated';
 
 /**
  * الإشعارات في المرحلة دي:

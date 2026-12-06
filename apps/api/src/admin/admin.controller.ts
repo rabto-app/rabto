@@ -1,29 +1,53 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { Perm, PermissionsGuard } from '../common/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignmentSweeperService } from '../requests/assignment-sweeper.service';
 import { MarketService } from '../market/market.service';
+import { AdminService } from './admin.service';
 import { isUuid } from '../common/utils/uuid';
 
 class RejectDto {
     @IsOptional() @IsString() @MaxLength(300) reason?: string;
 }
 
+class CloseComplaintDto {
+    @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+/**
+ * لوحة الإدارة: كل مسار هنا محمي على الخادم.
+ * - ADMIN: كل حاجة.
+ * - STAFF: بس الصلاحيات الممنوحة له في جدول admin_permissions.
+ */
 @Controller('admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+@Roles(Role.ADMIN, Role.STAFF)
 export class AdminController {
     constructor(
         private readonly prisma: PrismaService,
         private readonly sweeper: AssignmentSweeperService,
         private readonly market: MarketService,
+        private readonly admin: AdminService,
     ) {}
 
-    // مسار محمي: بيتأكد إن الحماية على الخادم مش في الواجهة
+    // ===== هوية اللوحة وصلاحياتها =====
+    @Get('me')
+    me(@CurrentUser() user: AuthUser) {
+        return this.admin.me(user);
+    }
+
+    @Get('permissions')
+    permissions() {
+        return this.admin.permissionCatalog();
+    }
+
+    // مسار محمي قديم: بيتأكد إن الحماية على الخادم مش في الواجهة
     @Roles(Role.ADMIN)
     @Get('ping')
     ping(@CurrentUser() user: AuthUser) {
@@ -42,8 +66,14 @@ export class AdminController {
         return { count: rows.length, users: rows };
     }
 
-    // قائمة الصنايعية المستنيين الاعتماد
-    @Roles(Role.ADMIN)
+    // ===== الصنايعية =====
+    @Perm('providers.review')
+    @Get('providers')
+    providers(@Query('status') status?: string, @Query('page') page?: string) {
+        return this.admin.providers(status, Number(page) || 1);
+    }
+
+    @Perm('providers.review')
     @Get('providers/pending')
     async pending() {
         const rows = await this.prisma.providerProfile.findMany({
@@ -59,34 +89,7 @@ export class AdminController {
         return { count: rows.length, pending: rows };
     }
 
-    // تشغيل تقفيل العروض المنتهية فورًا (نفس اللي بيحصل تلقائيًا كل شوية)
-    @Roles(Role.ADMIN)
-    @Post('assignments/sweep')
-    async sweep() {
-        return this.sweeper.runOnce();
-    }
-
-    // ===== دليل المحلات (RABTO Market) =====
-    @Roles(Role.ADMIN)
-    @Get('shops/pending')
-    pendingShops() {
-        return this.market.pendingShops();
-    }
-
-    @Roles(Role.ADMIN)
-    @Post('shops/:id/approve')
-    approveShop(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-        return this.market.decide(user, id, 'VERIFIED');
-    }
-
-    @Roles(Role.ADMIN)
-    @Post('shops/:id/reject')
-    rejectShop(@Param('id') id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthUser) {
-        return this.market.decide(user, id, 'REJECTED', dto.reason);
-    }
-
-    // اعتماد صنايعي
-    @Roles(Role.ADMIN)
+    @Perm('providers.review')
     @Post('providers/:id/approve')
     async approve(@Param('id') id: string, @CurrentUser() user: AuthUser, @Req() req: any) {
         if (!isUuid(id)) throw new NotFoundException('الصنايعي مش موجود');
@@ -111,8 +114,7 @@ export class AdminController {
         return updated;
     }
 
-    // رفض صنايعي
-    @Roles(Role.ADMIN)
+    @Perm('providers.review')
     @Post('providers/:id/reject')
     async reject(@Param('id') id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthUser, @Req() req: any) {
         if (!isUuid(id)) throw new NotFoundException('الصنايعي مش موجود');
@@ -135,5 +137,76 @@ export class AdminController {
             },
         });
         return updated;
+    }
+
+    // تشغيل تقفيل العروض المنتهية فورًا (نفس اللي بيحصل تلقائيًا كل شوية)
+    @Perm('requests.view')
+    @Post('assignments/sweep')
+    async sweep() {
+        return this.sweeper.runOnce();
+    }
+
+    // ===== دليل المحلات (RABTO Market) =====
+    @Perm('shops.review')
+    @Get('shops/pending')
+    pendingShops() {
+        return this.market.pendingShops();
+    }
+
+    @Perm('shops.review')
+    @Post('shops/:id/approve')
+    approveShop(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+        return this.market.decide(user, id, 'VERIFIED');
+    }
+
+    @Perm('shops.review')
+    @Post('shops/:id/reject')
+    rejectShop(@Param('id') id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthUser) {
+        return this.market.decide(user, id, 'REJECTED', dto.reason);
+    }
+
+    // ===== الطلبات ومتابعة التوجيه =====
+    @Perm('requests.view')
+    @Get('requests')
+    requests(@Query('status') status?: string, @Query('q') q?: string, @Query('page') page?: string) {
+        return this.admin.requests({ status, q, page: Number(page) || 1 });
+    }
+
+    @Perm('requests.view')
+    @Get('requests/:id')
+    requestDetail(@Param('id') id: string) {
+        return this.admin.requestDetail(id);
+    }
+
+    // ===== الشكاوى =====
+    @Perm('complaints.manage')
+    @Get('complaints')
+    complaints(@Query('status') status?: string, @Query('page') page?: string) {
+        return this.admin.complaints(status, Number(page) || 1);
+    }
+
+    @Perm('complaints.manage')
+    @Post('complaints/:id/claim')
+    claimComplaint(@Param('id') id: string, @CurrentUser() user: AuthUser, @Req() req: any) {
+        return this.admin.claimComplaint(user, id, req);
+    }
+
+    @Perm('complaints.manage')
+    @Post('complaints/:id/close')
+    closeComplaint(@Param('id') id: string, @Body() dto: CloseComplaintDto, @CurrentUser() user: AuthUser, @Req() req: any) {
+        return this.admin.closeComplaint(user, id, dto.note, req);
+    }
+
+    // ===== سجل الإدارة =====
+    @Perm('reports.view')
+    @Get('audit')
+    audit(@Query('page') page?: string) {
+        return this.admin.auditLog(Number(page) || 1);
+    }
+
+    @Perm('reports.view')
+    @Get('stats')
+    stats() {
+        return this.admin.stats();
     }
 }

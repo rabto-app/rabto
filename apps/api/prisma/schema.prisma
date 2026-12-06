@@ -14,6 +14,7 @@ enum Role {
   CUSTOMER
   PROVIDER
   ADMIN
+  STAFF
 }
 
 enum ShopStatus {
@@ -86,6 +87,7 @@ model User {
   name         String
   role         Role       @default(CUSTOMER)
   status       UserStatus @default(ACTIVE)
+  suspendedReason String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   deletedAt    DateTime?

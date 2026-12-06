@@ -4,6 +4,7 @@ import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { ChatModule } from './chat/chat.module';
+import { ComplaintsModule } from './complaints/complaints.module';
 import { HealthModule } from './health/health.module';
 import { MarketModule } from './market/market.module';
 import { ProvidersModule } from './providers/providers.module';
@@ -26,6 +27,7 @@ import { PrismaModule } from './prisma/prisma.module';
         RequestsModule,
         RatingsModule,
         MarketModule,
+        ComplaintsModule,
         UploadsModule,
         HealthModule,
     ],
