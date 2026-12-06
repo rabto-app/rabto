@@ -54,6 +54,7 @@ function logout() {
   [K.token, K.refresh, K.expires, K.user].forEach((k) => localStorage.removeItem(k));
   clearInterval(state.poll);
   $('#main').hidden = true; $('#auth').hidden = false;
+  if (window.__regReset) window.__regReset();
 }
 
 async function api(path, opts = {}) {
@@ -540,6 +541,13 @@ async function boot() {
     if (first) setTimeout(() => first.focus(), 50);
   };
   const regError = (msg) => { $('#r-err').textContent = msg; $('#r-err').hidden = false; };
+  // الخروج أو فتح شاشة الدخول من جديد يرجّع التسجيل لأول خطوة وينضّف الحقول
+  window.__regReset = () => {
+    $('#register-form').reset();
+    const note = $('#f-loc-note'); if (note) { note.hidden = true; note.textContent = ''; }
+    const st = $('#f-loc-state'); if (st) st.textContent = '';
+    regStep(1);
+  };
   $('#r-next-1').onclick = () => {
     const name = $('#r-name').value.trim();
     const email = $('#r-email').value.trim();

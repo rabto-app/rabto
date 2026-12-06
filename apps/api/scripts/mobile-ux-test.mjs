@@ -143,6 +143,21 @@ const manual = await c.evaluate(async () => { const r = await api('/requests/me'
 check('الاختيار اليدوي اشتغل بعد الرفض', 'assiut', manual);
 await shot(c, 'ux-07-manual-area');
 
+// ===== 4) الخروج يرجّع التسجيل لأول خطوة =====
+await c.evaluate(() => document.querySelector('#logout').click());
+await wait(400);
+const afterOut = await c.evaluate(() => ({
+  auth: !document.querySelector('#auth').hidden,
+  s1: !document.querySelector('#r-step-1').hidden,
+  s3: document.querySelector('#r-step-3').hidden,
+  name: document.querySelector('#r-name').value,
+  email: document.querySelector('#r-email').value,
+  pass: document.querySelector('#r-pass').value,
+}));
+check('بعد الخروج شاشة الدخول ظاهرة', true, afterOut.auth);
+check('بعد الخروج التسجيل رجع للخطوة 1', true, afterOut.s1 && afterOut.s3);
+check('بعد الخروج الحقول اتفضّت', '||', [afterOut.name, afterOut.email, afterOut.pass].join('|'));
+
 console.log('console/page errors: ' + (errors.length ? JSON.stringify(errors.slice(0, 4)) : 'none'));
 console.log(`\nRESULT pass=${pass} fail=${fail}`);
 await browser.close();
