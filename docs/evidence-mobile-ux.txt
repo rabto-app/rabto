@@ -38,3 +38,19 @@ RESULT pass=30 fail=0 · console/page errors: none
   shopOrders 0، notifications 0، devices 0، sessions 3.
 - تحقق حي بعد التنظيف: /api/v1/health → status ok, db up · /app/ يفتح نضيف (مفيش جلسة محفوظة)
   · /admin/ شاشة دخول المدير بتفتح.
+
+6) نشر المرحلة 8 (2026-12-06 ~9:25-9:30 مساءً)
+- الباتش rabto-phase8 اتعمل git am على main فوق a1271a9 → commit 496558e.
+- فحص محلي: prisma generate + tsc نجحوا (build_exit=0) قبل الدفع.
+- push: a1271a9..496558e، ثم Render manual deploy → Deploy succeeded 35.6s، Live، SOURCE 496558e.
+- مهم: الحاوية مش بتشغّل prisma migrate deploy عند البدء (Dockerfile CMD = node dist/main.js، ومفيش Pre-Deploy Command).
+  بعد النشر الأول كانت الهجرتان غير مطبقتين: Role بدون SHOP_OWNER، ومفيش عمود workingHours.
+  الأثر الحقيقي: GET /api/v1/shops رجّع 500 (عمود workingHours مش موجود).
+- اتعمل يدوي: npx prisma migrate deploy على Neon → "All migrations have been successfully applied".
+  التحقق بعدها: ROLE_ENUM فيه SHOP_OWNER، وعمود workingHours موجود على provider_profiles و shops،
+  و /api/v1/shops رجّع 200، و /api/v1/trades و /api/v1/areas رجّعوا 200.
+- مشكلة كاش: الباتش مالمسش sw.js، فالكاش فضل rabto-app-v3 وفيه app.js القديم (29,444 بايت بدون SHOP_OWNER)
+  بينما الملف الجديد على السيرفر 34,987 بايت. أي جهاز مفتوح قبل كده (موبايله، المتصفح السحابي) كان هيشوف الفورم القديم.
+  اتعمل bump لـ rabto-app-v4 (commit bf4ca99) واتنشر → Live 35.5s. بعدها: caches = [rabto-app-v4] و app.js المخزّن فيه SHOP_OWNER.
+- تحقق نهائي حي: /api/v1/health → db up · /app/ على مقاس 390x844 بيعرض خطوة 1 الجديدة
+  (اسم + رقم موبايل مطلوب بـ autocomplete=tel + الإيميل اختياري) · الأدوار: CUSTOMER, PROVIDER, SHOP_OWNER · /admin/ بيفتح.
