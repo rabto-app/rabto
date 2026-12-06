@@ -69,16 +69,16 @@ export class AdminController {
     // ===== الصنايعية =====
     @Perm('providers.review')
     @Get('providers')
-    providers(@Query('status') status?: string, @Query('page') page?: string, @Query('q') q?: string) {
-        return this.admin.providers(status, Number(page) || 1, q);
+    providers(@Query('status') status?: string, @Query('page') page?: string, @Query('q') q?: string, @Query('area') area?: string) {
+        return this.admin.providers(status, Number(page) || 1, q, area);
     }
 
     @Perm('providers.review')
     @Get('providers-export')
     @Header('Content-Type', 'text/csv; charset=utf-8')
     @Header('Content-Disposition', 'attachment; filename="rabto-providers.csv"')
-    providersExport(@Query('status') status?: string, @Query('q') q?: string) {
-        return this.admin.providersCsv(status, q);
+    providersExport(@Query('status') status?: string, @Query('q') q?: string, @Query('area') area?: string) {
+        return this.admin.providersCsv(status, q, area);
     }
 
     @Perm('providers.review')
@@ -163,16 +163,16 @@ export class AdminController {
     // ===== دليل المحلات (RABTO Market) =====
     @Perm('shops.review')
     @Get('shops')
-    shops(@Query('status') status?: string, @Query('q') q?: string, @Query('page') page?: string) {
-        return this.admin.shops(status, q, Number(page) || 1);
+    shops(@Query('status') status?: string, @Query('q') q?: string, @Query('page') page?: string, @Query('area') area?: string) {
+        return this.admin.shops(status, q, Number(page) || 1, area);
     }
 
     @Perm('shops.review')
     @Get('shops-export')
     @Header('Content-Type', 'text/csv; charset=utf-8')
     @Header('Content-Disposition', 'attachment; filename="rabto-shops.csv"')
-    shopsExport(@Query('status') status?: string, @Query('q') q?: string) {
-        return this.admin.shopsCsv(status, q);
+    shopsExport(@Query('status') status?: string, @Query('q') q?: string, @Query('area') area?: string) {
+        return this.admin.shopsCsv(status, q, area);
     }
 
     @Perm('shops.review')

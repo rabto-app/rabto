@@ -185,6 +185,7 @@ model ProviderProfile {
   bio          String?
   workshopName String?
   workingHours String?
+  areaText     String?
   priceMode    PriceMode      @default(FIXED)
   status       ProviderStatus @default(PENDING)
   available    Boolean        @default(true)
@@ -239,6 +240,8 @@ model Request {
   timing       String        @default("now")
   scheduledAt  DateTime?
   note         String
+  // منطقة مكتوبة باليد لما تكون مش في قائمة المراكز والقرى
+  areaText     String?
   status       RequestStatus @default(SEARCHING)
   assignedProviderId String? @db.Uuid
   agreedAmount Int?
@@ -425,6 +428,7 @@ model Shop {
   descriptionAr String?
   phone         String?
   workingHours  String?
+  areaText      String?
   areaId        String?    @db.Uuid
   logoUrl       String?
   status        ShopStatus @default(PENDING)

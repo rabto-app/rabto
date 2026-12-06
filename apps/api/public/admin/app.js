@@ -264,11 +264,24 @@ async function viewDashboard(view) {
     </div>`;
 }
 
+let AREA_TREE = null;
+async function areaMarkazs() {
+  if (AREA_TREE) return AREA_TREE;
+  const d = await api('/areas/tree', { auth: false });
+  AREA_TREE = (d.markazs || []).map((m) => m.markaz);
+  return AREA_TREE;
+}
+function areaOptions(selected) {
+  return ['', ...(AREA_TREE || [])].map((m) => `<option value="${esc(m)}" ${m === selected ? 'selected' : ''}>${m ? esc(m) : 'كل المراكز'}</option>`).join('');
+}
+
 async function viewProviders(view) {
   const page = state.pages.providers || 1;
   const status = state.pages.providersStatus ?? 'PENDING';
   const q = state.pages.providersQ || '';
-  const qs = `status=${status}&q=${encodeURIComponent(q)}`;
+  const ar = state.pages.providersArea || '';
+  await areaMarkazs();
+  const qs = `status=${status}&q=${encodeURIComponent(q)}&area=${encodeURIComponent(ar)}`;
   const data = await api(`/admin/providers?${qs}&page=${page}`);
   view.innerHTML = `
     <div class="panel">
@@ -277,6 +290,7 @@ async function viewProviders(view) {
         <select id="prov-status">
           ${[['', 'الكل'], ['PENDING', STATUS_AR.PENDING], ['VERIFIED', STATUS_AR.VERIFIED], ['REJECTED', STATUS_AR.REJECTED]].map(([s, l]) => `<option value="${s}" ${s === status ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
+        <select id="prov-area">${areaOptions(ar)}</select>
         <input id="prov-q" placeholder="بحث بالاسم أو الموبايل أو الورشة" value="${esc(q)}" />
         <button class="btn small" id="prov-search">بحث</button>
         <button class="btn small" id="prov-export">تصدير CSV</button>
@@ -291,7 +305,7 @@ async function viewProviders(view) {
           <td dir="ltr">${esc(p.user.phone || '—')}</td>
           <td>${p.trades.map((t) => `<span class="chip">${esc(t)}</span>`).join(' ') || '—'}</td>
           <td>${p.areas.map((a) => `<span class="chip">${esc(a)}</span>`).join(' ') || '—'}</td>
-          <td class="muted">${esc(p.workingHours || '—')}</td>
+          <td class="muted">${esc(p.workingHours || '—')}${p.areaText ? `<div class="muted small">منطقة مكتوبة: ${esc(p.areaText)}</div>` : ''}</td>
           <td>${p.ratingAvg ? p.ratingAvg.toFixed(1) : '—'}</td>
           <td>${num(p.jobsCount)}</td>
           <td>${badge(p.status)}</td>
@@ -309,6 +323,7 @@ async function viewProviders(view) {
     </div>`;
 
   $('#prov-status').onchange = (e) => { state.pages.providersStatus = e.target.value; state.pages.providers = 1; render(); };
+  $('#prov-area').onchange = (e) => { state.pages.providersArea = e.target.value; state.pages.providers = 1; render(); };
   const doSearch = () => { state.pages.providersQ = $('#prov-q').value.trim(); state.pages.providers = 1; render(); };
   $('#prov-search').onclick = doSearch;
   $('#prov-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
@@ -335,7 +350,9 @@ async function viewShops(view) {
   const page = state.pages.shops || 1;
   const status = state.pages.shopsStatus ?? 'PENDING';
   const q = state.pages.shopsQ || '';
-  const qs = `status=${status}&q=${encodeURIComponent(q)}`;
+  const ar = state.pages.shopsArea || '';
+  await areaMarkazs();
+  const qs = `status=${status}&q=${encodeURIComponent(q)}&area=${encodeURIComponent(ar)}`;
   const data = await api(`/admin/shops?${qs}&page=${page}`);
   view.innerHTML = `
     <div class="panel">
@@ -344,6 +361,7 @@ async function viewShops(view) {
         <select id="shop-status">
           ${[['', 'الكل'], ['PENDING', STATUS_AR.PENDING], ['VERIFIED', STATUS_AR.VERIFIED], ['REJECTED', STATUS_AR.REJECTED], ['SUSPENDED', STATUS_AR.SUSPENDED]].map(([s, l]) => `<option value="${s}" ${s === status ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
+        <select id="shop-area">${areaOptions(ar)}</select>
         <input id="shop-q" placeholder="بحث باسم المحل أو الموبايل أو النوع" value="${esc(q)}" />
         <button class="btn small" id="shop-search">بحث</button>
         <button class="btn small" id="shop-export">تصدير CSV</button>
@@ -353,7 +371,8 @@ async function viewShops(view) {
     <div class="panel">
       <table><thead><tr><th>المحل</th><th>النوع</th><th>المنطقة</th><th>موبايل</th><th>مواعيد الشغل</th><th>صاحبه</th><th>تاريخ التسجيل</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
         ${(data.shops || []).map((s) => `<tr>
-          <td>${esc(s.nameAr)}</td><td>${esc(s.category)}</td><td>${esc((s.area && s.area.nameAr) || '—')}</td>
+          <td>${esc(s.nameAr)}</td><td>${esc(s.category)}</td>
+          <td>${esc((s.area && s.area.nameAr) || '—')}${s.area && s.area.centerAr ? `<div class="muted small">${esc(s.area.centerAr)}</div>` : ''}${s.areaText ? `<div class="muted small">مكتوبة: ${esc(s.areaText)}</div>` : ''}</td>
           <td dir="ltr">${esc(s.phone || (s.owner && s.owner.phone) || '—')}</td>
           <td class="muted">${esc(s.workingHours || '—')}</td>
           <td>${esc((s.owner && s.owner.name) || '—')}<div class="muted small">${esc((s.owner && s.owner.email) || '')}</div></td>
@@ -372,6 +391,7 @@ async function viewShops(view) {
       </div>
     </div>`;
   $('#shop-status').onchange = (e) => { state.pages.shopsStatus = e.target.value; state.pages.shops = 1; render(); };
+  $('#shop-area').onchange = (e) => { state.pages.shopsArea = e.target.value; state.pages.shops = 1; render(); };
   const doSearch = () => { state.pages.shopsQ = $('#shop-q').value.trim(); state.pages.shops = 1; render(); };
   $('#shop-search').onclick = doSearch;
   $('#shop-q').onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };

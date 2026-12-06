@@ -15,7 +15,7 @@ CTOK=$(login customer1@rabto.local 'Passw0rd!23'); [ -n "$CTOK" ] && echo "PASS 
 
 echo "== 1) التخصصات والمناطق (مسارات عامة بدون تسجيل دخول)"
 C=$(code "$BASE/trades"); check "GET /trades" 200 "$C"; check "trades count" 8 "$(bf "len(d)")"
-C=$(code "$BASE/areas");  check "GET /areas" 200 "$C"; check "areas count" 5 "$(bf "len(d)")"
+C=$(code "$BASE/areas");  check "GET /areas" 200 "$C"; check "areas count" 248 "$(bf "len(d)")"
 
 echo "== 2) صنايعي جديد يسجل — المفروض يتعمل له ملف PENDING"
 C=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \

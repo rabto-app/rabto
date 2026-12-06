@@ -61,6 +61,23 @@ export class CatalogController {
         return { area: best.area, distanceKm: best.distanceKm, considered: ranked.length, alternatives: ranked.slice(1, 3) };
     }
 
+    // عام: شجرة المراكز والقرى — المصدر الواحد للاختيار في التطبيق وللفلاتر في الإدارة
+    @Get('areas/tree')
+    async areaTree() {
+        const rows = await this.prisma.area.findMany({
+            where: { active: true, deletedAt: null },
+            select: { slug: true, nameAr: true, centerAr: true, lat: true, lon: true },
+            orderBy: [{ centerAr: 'asc' }, { nameAr: 'asc' }],
+        });
+        const byCenter = new Map<string, { markaz: string; villages: { slug: string; nameAr: string; lat: number | null; lon: number | null }[] }>();
+        for (const r of rows) {
+            const key = r.centerAr || 'أسيوط';
+            if (!byCenter.has(key)) byCenter.set(key, { markaz: key, villages: [] });
+            byCenter.get(key)!.villages.push({ slug: r.slug, nameAr: r.nameAr, lat: r.lat, lon: r.lon });
+        }
+        return { count: rows.length, markazs: [...byCenter.values()] };
+    }
+
     // عام: المناطق المتاحة
     @Get('areas')
     areas() {

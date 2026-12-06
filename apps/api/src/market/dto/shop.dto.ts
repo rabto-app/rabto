@@ -9,6 +9,7 @@ export class CreateShopDto {
     @IsOptional() @IsString() @MaxLength(30) phone?: string;
     @IsOptional() @IsString() @MaxLength(40) areaSlug?: string;
     @IsOptional() @IsString() @MaxLength(200) workingHours?: string;
+    @IsOptional() @IsString() @MaxLength(120) areaText?: string;
     @IsOptional() @IsString() @MaxLength(300) logoUrl?: string;
 }
 
@@ -19,6 +20,7 @@ export class UpdateShopDto {
     @IsOptional() @IsString() @MaxLength(30) phone?: string;
     @IsOptional() @IsString() @MaxLength(40) areaSlug?: string;
     @IsOptional() @IsString() @MaxLength(200) workingHours?: string;
+    @IsOptional() @IsString() @MaxLength(120) areaText?: string;
     @IsOptional() @IsString() @MaxLength(300) logoUrl?: string;
     @IsOptional() @IsBoolean() isOpen?: boolean;
 }

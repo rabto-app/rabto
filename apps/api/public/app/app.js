@@ -143,6 +143,109 @@ function tab(key) {
   if (key === 'me') return screenMe();
 }
 
+// ===== المراكز والقرى (المصدر: /areas/tree) =====
+let AREA_TREE = null;
+async function areaTree() {
+  if (AREA_TREE) return AREA_TREE;
+  const d = await api('/areas/tree', { auth: false });
+  AREA_TREE = d.markazs || [];
+  return AREA_TREE;
+}
+const areaBySlug = (slug) => {
+  for (const m of AREA_TREE || []) for (const v of m.villages) if (v.slug === slug) return { ...v, markaz: m.markaz };
+  return null;
+};
+// اختيار منطقة واحدة: مركز ← قرية بالبحث ← أو كتابة حرة لو المكان مش في القائمة
+function areaPickerHtml(prefix, label) {
+  return `
+    <label class="muted">${esc(label || 'المنطقة')}</label>
+    <select id="${prefix}-markaz"><option value="">اختار المركز</option></select>
+    <input id="${prefix}-village" list="${prefix}-list" placeholder="دوّر على القرية أو الوحدة" autocomplete="off" disabled />
+    <datalist id="${prefix}-list"></datalist>
+    <input id="${prefix}-other" placeholder="أو اكتب منطقتك لو مش في القائمة (نجع/عزبة)" autocomplete="off" />
+    <p class="loc-note ok" id="${prefix}-state" hidden></p>`;
+}
+function areaPickerWire(prefix) {
+  const mk = $('#' + prefix + '-markaz');
+  const vg = $('#' + prefix + '-village');
+  const list = $('#' + prefix + '-list');
+  const other = $('#' + prefix + '-other');
+  const st = $('#' + prefix + '-state');
+  areaTree().then((tree) => {
+    mk.innerHTML = '<option value="">اختار المركز</option>' + tree.map((m) => `<option value="${esc(m.markaz)}">${esc(m.markaz)}</option>`).join('');
+  });
+  mk.onchange = () => {
+    const m = (AREA_TREE || []).find((x) => x.markaz === mk.value);
+    vg.disabled = !m;
+    vg.value = '';
+    list.innerHTML = m ? m.villages.map((v) => `<option value="${esc(v.nameAr)}" data-slug="${esc(v.slug)}"></option>`).join('') : '';
+    st.hidden = true;
+  };
+  vg.oninput = () => {
+    const m = (AREA_TREE || []).find((x) => x.markaz === mk.value);
+    const hit = m && m.villages.find((v) => v.nameAr === vg.value.trim());
+    st.hidden = !hit;
+    if (hit) { st.textContent = `${hit.nameAr} — ${m.markaz}`; other.value = ''; }
+  };
+  other.oninput = () => {
+    if (!other.value.trim()) { st.hidden = true; return; }
+    const m = (AREA_TREE || []).find((x) => x.markaz === mk.value);
+    vg.value = '';
+    st.hidden = !m;
+    if (m) st.textContent = `هنسجّل: ${other.value.trim()} — ${m.markaz}`;
+  };
+  return () => {
+    const m = (AREA_TREE || []).find((x) => x.markaz === mk.value);
+    const t = other.value.trim();
+    if (!m) return null;
+    if (t) return { slug: m.villages[0].slug, text: t };
+    const hit = m.villages.find((v) => v.nameAr === vg.value.trim());
+    if (hit) return { slug: hit.slug, text: null };
+    return null;
+  };
+}
+
+// اختيار أكتر من منطقة (الصنايعي): مركز ← بحث ← شرائح، مع كتابة حرة للمناطق اللي مش في القائمة
+function areaMultiHtml(prefix) {
+  return `
+    <select id="${prefix}-markaz"><option value="">كل المراكز</option></select>
+    <input id="${prefix}-q" placeholder="دوّر على القرية أو الوحدة" autocomplete="off" />
+    <div class="chips picked" id="${prefix}-picked"></div>
+    <div class="chips" id="${prefix}-list"></div>
+    <input id="${prefix}-other" placeholder="منطقة تانية لو مش في القائمة (نجع/عزبة) — اختياري" autocomplete="off" />`;
+}
+function areaMultiWire(prefix, initial) {
+  const picked = new Map((initial || []).map((sl) => [sl, true]));
+  const mk = $('#' + prefix + '-markaz');
+  const q = $('#' + prefix + '-q');
+  const list = $('#' + prefix + '-list');
+  const shown = $('#' + prefix + '-picked');
+  const other = $('#' + prefix + '-other');
+  const draw = () => {
+    shown.innerHTML = [...picked.keys()].map((sl) => {
+      const a = areaBySlug(sl);
+      return `<span class="chip on" data-un="${esc(sl)}">${esc(a ? a.nameAr : sl)} ✕</span>`;
+    }).join('');
+    shown.querySelectorAll('[data-un]').forEach((c) => { c.onclick = () => { picked.delete(c.dataset.un); draw(); filter(); }; });
+  };
+  const filter = () => {
+    const m = (AREA_TREE || []).find((x) => x.markaz === mk.value);
+    const t = q.value.trim();
+    const pool = m ? m.villages.map((v) => ({ ...v, markaz: m.markaz })) : (AREA_TREE || []).flatMap((x) => x.villages.map((v) => ({ ...v, markaz: x.markaz })));
+    const hits = pool.filter((v) => (!t || v.nameAr.includes(t) || v.markaz.includes(t)) && !picked.has(v.slug)).slice(0, 40);
+    list.innerHTML = hits.map((v) => `<span class="chip" data-add="${esc(v.slug)}">${esc(v.nameAr)} <small>${esc(v.markaz)}</small></span>`).join('');
+    list.querySelectorAll('[data-add]').forEach((c) => {
+      c.onclick = () => { if (picked.size >= 10) return toast('١٠ مناطق كفاية', 'err'); picked.set(c.dataset.add, true); draw(); filter(); };
+    });
+  };
+  areaTree().then(() => {
+    mk.innerHTML = '<option value="">كل المراكز</option>' + AREA_TREE.map((m) => `<option value="${esc(m.markaz)}">${esc(m.markaz)}</option>`).join('');
+    draw(); filter();
+  });
+  mk.onchange = filter; q.oninput = filter;
+  return () => ({ slugs: [...picked.keys()], text: other.value.trim() || null });
+}
+
 function loading() { $('#view').innerHTML = '<div class="empty">جاري التحميل…</div>'; }
 function errorBox(e) { $('#view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 
@@ -178,14 +281,15 @@ async function newRequestForm() {
       <span class="muted" id="f-loc-state"></span>
     </div>
     <p class="loc-note" id="f-loc-note" hidden></p>
-    <select id="f-area">${areaList.map((a) => `<option value="${esc(a.slug)}">${esc(a.nameAr)}</option>`).join('')}</select>
+    ${areaPickerHtml('f', 'المنطقة')}
     <label class="muted">المشكلة باختصار</label>
     <textarea id="f-note" placeholder="مثال: حنفية الحمام بتنقط من يومين"></textarea>
     <label class="muted">المكان</label>
     <select id="f-place"><option value="home">البيت</option><option value="workshop">الورشة</option><option value="other">مكان تاني</option></select>
     <button class="btn primary" id="f-send">اطلب دلوقتي</button>
   `);
-  // زر الموقع: بيطلب إذن الموبايل ويختار أقرب منطقة، والقائمة اليدوية تفضل شغالة كبديل
+  const readArea = areaPickerWire('f');
+  // زر الموقع: بيطلب إذن الموبايل ويختار أقرب منطقة، والاختيار اليدوي يفضل شغال كبديل
   $('#f-loc').onclick = () => {
     const state = $('#f-loc-state'), note = $('#f-loc-note');
     if (!navigator.geolocation) {
@@ -205,11 +309,17 @@ async function newRequestForm() {
           note.textContent = 'مقدرناش نحدد أقرب منطقة — اختار منطقتك من القائمة.';
           return;
         }
-        $('#f-area').value = res.area.slug;
+        const hit = areaBySlug(res.area.slug);
+        if (hit) {
+          $('#f-markaz').value = hit.markaz;
+          $('#f-markaz').dispatchEvent(new Event('change'));
+          $('#f-village').value = hit.nameAr;
+          $('#f-village').dispatchEvent(new Event('input'));
+        }
         state.textContent = '';
         note.className = 'loc-note ok'; note.hidden = false;
         const distTxt = res.distanceKm == null ? '' : res.distanceKm < 0.5 ? ' — إنت جوه نطاقها' : ` (على بعد ${res.distanceKm} كم)`;
-        note.textContent = `أقرب منطقة لموقعك: ${res.area.nameAr}${distTxt}. لو مش صح اختار غيرها من القائمة.`;
+        note.textContent = `أقرب منطقة لموقعك: ${res.area.nameAr}${hit ? ' — ' + hit.markaz : ''}${distTxt}. لو مش صح اختار غيرها.`;
       } catch (e) {
         state.textContent = '';
         note.className = 'loc-note warn'; note.hidden = false;
@@ -225,8 +335,10 @@ async function newRequestForm() {
   };
   $('#f-send').onclick = async () => {
     try {
+      const area = readArea();
+      if (!area) return toast('اختار منطقتك الأول (المركز والقرية)', 'err');
       const created = await api('/requests', { method: 'POST', body: {
-        tradeSlug: $('#f-trade').value, areaSlug: $('#f-area').value,
+        tradeSlug: $('#f-trade').value, areaSlug: area.slug, areaText: area.text || undefined,
         note: $('#f-note').value.trim(), place: $('#f-place').value, timing: 'now',
       } });
       closeSheet();
@@ -455,17 +567,19 @@ async function screenProviderProfile() {
         <div class="chips" id="t-chips">${tradeList.map((t) => `<span class="chip ${myTrades.includes(t.slug) ? 'on' : ''}" data-t="${esc(t.slug)}">${esc(t.nameAr)}</span>`).join('')}</div>
       </div>
       <div class="item"><div class="title">مناطق شغلي</div>
-        <div class="chips" id="a-chips">${areaList.map((a) => `<span class="chip ${myAreas.includes(a.slug) ? 'on' : ''}" data-a="${esc(a.slug)}">${esc(a.nameAr)}</span>`).join('')}</div>
+        ${areaMultiHtml('p-area')}
       </div>
       <div class="item"><div class="title">بيانات الورشة</div>
         <label class="muted">اسم الورشة</label><input id="p-workshop" value="${esc(me.workshopName || '')}" />
         <label class="muted">مواعيد الشغل</label><input id="p-hours" value="${esc(me.workingHours || '')}" placeholder="مثال: كل يوم من 9 لـ 9، الجمعة إجازة" /></div>
       <button class="btn primary" id="save-profile">حفظ الملف</button>`;
+    const readProfileAreas = areaMultiWire('p-area', myAreas);
     $('#save-profile').onclick = async () => {
       const tradeSlugs = Array.from(document.querySelectorAll('#t-chips .chip.on')).map((c) => c.dataset.t);
-      const areaSlugs = Array.from(document.querySelectorAll('#a-chips .chip.on')).map((c) => c.dataset.a);
+      const picked = readProfileAreas();
+      const areaSlugs = picked.slugs;
       try {
-        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs, workshopName: $('#p-workshop').value.trim() || undefined, workingHours: $('#p-hours').value.trim() || undefined } });
+        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs, workshopName: $('#p-workshop').value.trim() || undefined, workingHours: $('#p-hours').value.trim() || undefined, areaText: picked.text || undefined } });
         toast('الملف اتحفظ', 'ok');
       } catch (e) { toast(e.message, 'err'); }
     };
@@ -599,14 +713,18 @@ async function boot() {
     regStep(1);
   };
   let lists = null;
+  let readAreas = null, readShopArea = null;
   const loadLists = async () => {
     if (lists) return lists;
-    const [t, a] = await Promise.all([api('/trades', { auth: false }), api('/areas', { auth: false })]);
-    lists = { trades: Array.isArray(t) ? t : t.trades || [], areas: Array.isArray(a) ? a : a.areas || [] };
+    const t = await api('/trades', { auth: false });
+    await areaTree();
+    lists = { trades: Array.isArray(t) ? t : t.trades || [] };
     $('#r-trades').innerHTML = lists.trades.map((x) => `<span class="chip" data-t="${esc(x.slug)}">${esc(x.nameAr)}</span>`).join('');
-    $('#r-areas').innerHTML = lists.areas.map((x) => `<span class="chip" data-a="${esc(x.slug)}">${esc(x.nameAr)}</span>`).join('');
-    $('#r-shop-area').innerHTML = '<option value="">اختار المنطقة</option>' + lists.areas.map((x) => `<option value="${esc(x.slug)}">${esc(x.nameAr)}</option>`).join('');
-    document.querySelectorAll('#r-trades .chip, #r-areas .chip').forEach((c) => { c.onclick = () => c.classList.toggle('on'); });
+    document.querySelectorAll('#r-trades .chip').forEach((c) => { c.onclick = () => c.classList.toggle('on'); });
+    $('#r-area-picker').innerHTML = areaMultiHtml('r-area');
+    $('#r-shop-picker').innerHTML = areaPickerHtml('s', 'المنطقة');
+    readAreas = areaMultiWire('r-area');
+    readShopArea = areaPickerWire('s');
     return lists;
   };
   $('#r-next-1').onclick = () => {
@@ -641,7 +759,9 @@ async function boot() {
     }
     if (r === 'PROVIDER') {
       body.tradeSlugs = Array.from(document.querySelectorAll('#r-trades .chip.on')).map((c) => c.dataset.t);
-      body.areaSlugs = Array.from(document.querySelectorAll('#r-areas .chip.on')).map((c) => c.dataset.a);
+      const ar = readAreas ? readAreas() : { slugs: [], text: null };
+      body.areaSlugs = ar.slugs;
+      if (ar.text) body.areaText = ar.text;
       if (!body.tradeSlugs.length) return regError('اختار تخصصك على الأقل');
       if (!body.areaSlugs.length) return regError('اختار منطقة شغل على الأقل');
       const w = $('#r-workshop').value.trim(); if (w) body.workshopName = w;
@@ -649,10 +769,12 @@ async function boot() {
     if (r === 'SHOP_OWNER') {
       body.shopName = $('#r-shop-name').value.trim();
       body.shopCategory = $('#r-shop-cat').value.trim();
-      body.shopAreaSlug = $('#r-shop-area').value;
+      const ar = readShopArea ? readShopArea() : null;
+      if (!ar) return regError('اختار المركز والقرية بتاعة المحل');
+      body.shopAreaSlug = ar.slug;
+      if (ar.text) body.areaText = ar.text;
       if (body.shopName.length < 2) return regError('اكتب اسم المحل');
       if (body.shopCategory.length < 2) return regError('اكتب نوع المحل');
-      if (!body.shopAreaSlug) return regError('اختار منطقة المحل');
     }
     try {
       await doRegister(body);

@@ -55,9 +55,18 @@ export class AdminService {
     }
 
     // ===== الصنايعية =====
-    private providerWhere(status?: string, q?: string) {
+    private providerWhere(status?: string, q?: string, area?: string) {
         const where: any = { user: { deletedAt: null } };
         if (status) where.status = status;
+        if (area) {
+            const t = area.trim();
+            where.OR = [
+                ...(where.OR || []),
+                { areas: { some: { area: { slug: t } } } },
+                { areas: { some: { area: { centerAr: t } } } },
+                { areaText: { contains: t, mode: 'insensitive' } },
+            ];
+        }
         if (q && q.trim()) {
             const t = q.trim();
             where.OR = [
@@ -80,14 +89,14 @@ export class AdminService {
         return '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
     }
 
-    async providersCsv(status?: string, q?: string) {
+    async providersCsv(status?: string, q?: string, area?: string) {
         const rows = await this.prisma.providerProfile.findMany({
-            where: this.providerWhere(status, q),
+            where: this.providerWhere(status, q, area),
             select: {
-                status: true, workshopName: true, workingHours: true, createdAt: true,
+                status: true, workshopName: true, workingHours: true, areaText: true, createdAt: true,
                 user: { select: { name: true, phone: true, email: true } },
                 trades: { select: { trade: { select: { nameAr: true } } } },
-                areas: { select: { area: { select: { nameAr: true } } } },
+                areas: { select: { area: { select: { nameAr: true, centerAr: true } } } },
             },
             orderBy: { createdAt: 'asc' },
             take: 5000,
@@ -95,15 +104,25 @@ export class AdminService {
         const head = ['الاسم', 'الموبايل', 'الإيميل', 'التخصصات', 'المناطق', 'اسم الورشة', 'مواعيد الشغل', 'الحالة', 'تاريخ التسجيل'];
         const body = rows.map((r) => [
             r.user.name, r.user.phone, r.user.email,
-            r.trades.map((t) => t.trade.nameAr).join(' - '), r.areas.map((a) => a.area.nameAr).join(' - '),
+            r.trades.map((t) => t.trade.nameAr).join(' - '),
+            r.areas.map((a) => (a.area.centerAr ? `${a.area.nameAr} (${a.area.centerAr})` : a.area.nameAr)).join(' - ') || r.areaText || '',
             r.workshopName, r.workingHours, r.status, r.createdAt.toISOString(),
         ]);
         return this.csv([head, ...body]);
     }
 
-    private shopWhere(status?: string, q?: string) {
+    private shopWhere(status?: string, q?: string, area?: string) {
         const where: any = { deletedAt: null };
         if (status) where.status = status;
+        if (area) {
+            const t = area.trim();
+            where.OR = [
+                ...(where.OR || []),
+                { area: { slug: t } },
+                { area: { centerAr: t } },
+                { areaText: { contains: t, mode: 'insensitive' } },
+            ];
+        }
         if (q && q.trim()) {
             const t = q.trim();
             where.OR = [
@@ -116,15 +135,15 @@ export class AdminService {
         return where;
     }
 
-    async shops(status: string | undefined, q: string | undefined, page = 1) {
-        const where = this.shopWhere(status, q);
+    async shops(status: string | undefined, q: string | undefined, page = 1, area?: string) {
+        const where = this.shopWhere(status, q, area);
         const [count, rows] = await Promise.all([
             this.prisma.shop.count({ where }),
             this.prisma.shop.findMany({
                 where,
                 select: {
-                    id: true, nameAr: true, category: true, phone: true, workingHours: true, status: true,
-                    isOpen: true, createdAt: true, area: { select: { nameAr: true } },
+                    id: true, nameAr: true, category: true, phone: true, workingHours: true, areaText: true, status: true,
+                    isOpen: true, createdAt: true, area: { select: { nameAr: true, centerAr: true } },
                     owner: { select: { name: true, email: true, phone: true } },
                 },
                 orderBy: { createdAt: 'asc' },
@@ -135,35 +154,37 @@ export class AdminService {
         return { count, page, pageSize: PAGE_SIZE, shops: rows };
     }
 
-    async shopsCsv(status?: string, q?: string) {
+    async shopsCsv(status?: string, q?: string, area?: string) {
         const rows = await this.prisma.shop.findMany({
-            where: this.shopWhere(status, q),
+            where: this.shopWhere(status, q, area),
             select: {
-                nameAr: true, category: true, phone: true, workingHours: true, status: true, createdAt: true,
-                area: { select: { nameAr: true } }, owner: { select: { name: true, email: true, phone: true } },
+                nameAr: true, category: true, phone: true, workingHours: true, areaText: true, status: true, createdAt: true,
+                area: { select: { nameAr: true, centerAr: true } }, owner: { select: { name: true, email: true, phone: true } },
             },
             orderBy: { createdAt: 'asc' },
             take: 5000,
         });
         const head = ['اسم المحل', 'النوع', 'المنطقة', 'موبايل المحل', 'مواعيد الشغل', 'اسم صاحب المحل', 'موبايل صاحب المحل', 'الحالة', 'تاريخ التسجيل'];
         const body = rows.map((r) => [
-            r.nameAr, r.category, r.area?.nameAr, r.phone, r.workingHours, r.owner.name, r.owner.phone, r.status, r.createdAt.toISOString(),
+            r.nameAr, r.category,
+            r.area ? (r.area.centerAr ? `${r.area.nameAr} (${r.area.centerAr})` : r.area.nameAr) : r.areaText || '',
+            r.phone, r.workingHours, r.owner.name, r.owner.phone, r.status, r.createdAt.toISOString(),
         ]);
         return this.csv([head, ...body]);
     }
 
-    async providers(status: string | undefined, page = 1, q?: string) {
-        const where: any = this.providerWhere(status, q);
+    async providers(status: string | undefined, page = 1, q?: string, area?: string) {
+        const where: any = this.providerWhere(status, q, area);
         const [count, rows] = await Promise.all([
             this.prisma.providerProfile.count({ where }),
             this.prisma.providerProfile.findMany({
                 where,
                 select: {
-                    id: true, status: true, bio: true, workshopName: true, workingHours: true, available: true,
+                    id: true, status: true, bio: true, workshopName: true, workingHours: true, areaText: true, available: true,
                     ratingAvg: true, jobsCount: true, createdAt: true, approvedAt: true,
                     user: { select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true } },
                     trades: { select: { trade: { select: { nameAr: true } } } },
-                    areas: { select: { area: { select: { nameAr: true } } } },
+                    areas: { select: { area: { select: { nameAr: true, centerAr: true } } } },
                     _count: { select: { assignments: true, offers: true, ratings: true } },
                 },
                 orderBy: { createdAt: 'asc' },
@@ -176,7 +197,7 @@ export class AdminService {
             providers: rows.map((r) => ({
                 ...r,
                 trades: r.trades.map((t) => t.trade.nameAr),
-                areas: r.areas.map((a) => a.area.nameAr),
+                areas: r.areas.map((a) => (a.area.centerAr ? `${a.area.nameAr} (${a.area.centerAr})` : a.area.nameAr)),
             })),
         };
     }

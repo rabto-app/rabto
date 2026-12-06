@@ -60,6 +60,7 @@ export class RequestsService {
                 customerId: user.id,
                 tradeId: trade.id,
                 areaId: area.id,
+                areaText: dto.areaText?.trim() || null,
                 note: dto.note,
                 place: dto.place ?? 'home',
                 timing: dto.timing ?? 'now',

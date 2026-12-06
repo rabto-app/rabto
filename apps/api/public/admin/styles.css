@@ -100,6 +100,7 @@ input[type="text"], input[type="search"], select, textarea {
 }
 textarea { min-height: 70px; resize: vertical; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.filters input { min-width: 300px; }
 .empty { padding: 26px; text-align: center; color: var(--muted); font-size: 14px; }
 
 /* chart */
