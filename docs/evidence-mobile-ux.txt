@@ -29,3 +29,12 @@ RESULT pass=30 fail=0 · console/page errors: none
 - شيت الأتوفيل هو واجهة الموبايل نفسها، مش قابلة للعرض في براوزر آلي؛ اتأكدنا من أسماء الحقول القياسية.
 - حالة السماح بالموقع اتغطّت في كروم آلي محلي؛ براوزر السحابة ما بيديش تحكم في إذن الموقع.
 - حساب تجربة على الداتابيز الحقيقية: ux.live1@rabto.local + طلب RB-000002 (للتنضيف).
+
+5) تنظيف بيانات الاختبار من قاعدة البيانات الحية (2026-12-06)
+- اتحذف: المستخدم ux.live1@rabto.local + طلبه RB-000002 + جلساته.
+- المتبقي بعد التنظيف: مستخدمين 2 (admin@rabto.local مدير، aimaaan144@gmail.com عميل)،
+  طلب واحد RB-000001 (المعابدة، aimaaan144@gmail.com)، 8 تخصصات، 5 مناطق،
+  providers 0، offers 0، messages 0، ratings 0، complaints 0، shops 0، products 0،
+  shopOrders 0، notifications 0، devices 0، sessions 3.
+- تحقق حي بعد التنظيف: /api/v1/health → status ok, db up · /app/ يفتح نضيف (مفيش جلسة محفوظة)
+  · /admin/ شاشة دخول المدير بتفتح.
