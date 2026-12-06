@@ -1,0 +1,31 @@
+RABTO — تسجيل خطوة بخطوة + زر الموقع (المرحلة: تحسين التسجيل على الموبايل)
+تاريخ: 2026-12-06
+
+1) الكود
+- public/app/app.js: تسجيل 3 خطوات (regStep)، تحقق لكل خطوة، reset عند الخروج (__regReset).
+- public/app/index.html: حقول بـ autocomplete (name/email/tel/new-password, username/current-password)،
+  زر "استخدم موقعي" + #f-loc-note + #f-area كبديل يدوي.
+- public/app/sw.js: كاش rabto-app-v3.
+- src/catalog/catalog.controller.ts: GET /api/v1/areas/nearest?lat=&lon= (haversine).
+- prisma: Area.lat/lon + migration 20261206090000_area_coords.
+- scripts/seed-catalog.mjs: إحداثيات المناطق الخمسة.
+- scripts/mobile-ux-test.mjs: اختبار آلي 390x844.
+
+2) الاختبار المحلي (puppeteer-core، 390x844)
+RESULT pass=30 fail=0 · console/page errors: none
+يشمل: الخطوات، رسائل التحقق، أسماء الأتوفيل، السماح بالموقع (اختار abnub)،
+الرفض (رسالة warn + 5 مناطق + اختيار يدوي assiut)، والخروج يرجّع للخطوة 1 بحقول فاضية.
+
+3) الاختبار على النسخة المنشورة (https://rabto-rkt9.onrender.com/app/)
+- commit 2153c80 · Render deploy succeeded 46.5s · Live
+- sw.js على اللايف: rabto-app-v3
+- تسجيل حساب جديد بالخطوات التلاتة → "أهلاً بيك"
+- رفض الموقع → "مش مسموح بالموقع — عادي، اختار منطقتك من القائمة." + القائمة 5 مناطق
+- اختيار أبنوب يدوي → طلب RB-000002 اتعمل
+- الخروج → خطوة 1 ظاهرة والحقول فاضية
+- GET /api/v1/areas/nearest?lat=27.2667&lon=31.1500 → 200 {area:abnub, considered:5}
+
+4) حدود
+- شيت الأتوفيل هو واجهة الموبايل نفسها، مش قابلة للعرض في براوزر آلي؛ اتأكدنا من أسماء الحقول القياسية.
+- حالة السماح بالموقع اتغطّت في كروم آلي محلي؛ براوزر السحابة ما بيديش تحكم في إذن الموقع.
+- حساب تجربة على الداتابيز الحقيقية: ux.live1@rabto.local + طلب RB-000002 (للتنضيف).
