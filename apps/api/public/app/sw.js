@@ -18,6 +18,7 @@ self.addEventListener('activate', (e) => {
     );
 });
 
+self.addEventListener('fetch', (e) => {
     const req = e.request;
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
@@ -37,3 +38,4 @@ self.addEventListener('activate', (e) => {
             })
             .catch(() => caches.match(req).then((hit) => hit || caches.match('/app/')))
     );
+});
