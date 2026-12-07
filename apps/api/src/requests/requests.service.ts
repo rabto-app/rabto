@@ -190,7 +190,7 @@ export class RequestsService {
             where: { id: requestId },
             select: {
                 ...listSelect,
-                customer: { select: { id: true, name: true } },
+                customer: { select: { id: true, name: true, phone: true } },
                 assignments: {
                     orderBy: { offeredAt: 'asc' },
                     select: {
@@ -220,10 +220,17 @@ export class RequestsService {
             throw new NotFoundException('الطلب مش موجود');
         }
 
+        // رقم العميل بيظهر للصنايعي اللي الطلب بقى بتاعه بس — عشان يقدر يكلمه قبل ما ينزل
+        const claimedByMe = user.role === 'PROVIDER' && request.assignedProviderId === user.id;
+
         return {
             ...shapeRequest(request),
             routingMode: ROUTING_MODE,
-            customer: request.customer,
+            customer: {
+                id: request.customer.id,
+                name: request.customer.name,
+                phone: claimedByMe ? request.customer.phone ?? null : null,
+            },
             assignments: request.assignments,
             offers: request.offers,
             ...extra,
@@ -240,6 +247,9 @@ export class RequestsService {
         if (request.status !== 'SEARCHING') throw new ConflictException('الطلب اتاخد خلاص');
 
         const price = profile.visitPrice ?? null;
+        if (price == null) {
+            throw new BadRequestException('حدد سعر الكشف في ملفك الأول — العميل لازم يشوف السعر قبل ما توصل');
+        }
 
         // القفل على حالة الطلب: لو اتنين دوسوا استلام في نفس اللحظة واحد بس بيكسب
         const won = await this.prisma.$transaction(async (tx) => {
@@ -268,9 +278,7 @@ export class RequestsService {
             request.customerId,
             'request.claimed',
             'صنايعي استلم طلبك',
-            price != null
-                ? `صنايعي استلم طلبك ${request.code}. سعر الكشف ${price / 100} جنيه، والباقي بعد المعاينة.`
-                : `صنايعي استلم طلبك ${request.code}. اتفق معاه على السعر في الشات.`,
+            `صنايعي استلم طلبك ${request.code}. سعر الكشف ${price / 100} جنيه، والباقي بعد المعاينة.`,
             { requestId: request.id, code: request.code, visitPrice: price },
         );
 

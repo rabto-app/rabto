@@ -398,6 +398,8 @@ async function openRequest(id) {
         ${r.agreedAmount != null ? `<div class="price">${mode === 'FIRST_TAKER' ? 'سعر الكشف: ' + money(r.agreedAmount) + ' — والباقي بعد المعاينة' : 'المتفق عليه: ' + money(r.agreedAmount)}</div>` : ''}
         ${isCustomer && r.status === 'SEARCHING' ? `<div class="muted">${mode === 'FIRST_TAKER' ? 'بنبلغ كل الصنايعية المتاحين في منطقتك، وأول واحد يستلم الطلب هيظهر هنا بسعر الكشف.' : 'بنبلغ كل الصنايعية المتاحين في منطقتك، وأول ما حد يبعت سعره هتلاقيه هنا.'}</div>` : ''}
         ${(() => { const a = (r.assignments || []).find((x) => x.status === 'ACCEPTED'); return a ? `<div class="muted">الصنايعي: ${esc(a.provider?.user?.name || a.provider?.workshopName || '')}</div>` : ''; })()}
+        ${isAssigned && r.customer?.phone ? `<div class="muted">تليفون العميل: <a href="tel:${esc(r.customer.phone)}" style="color:inherit;font-weight:700">${esc(r.customer.phone)}</a></div>` : ''}
+        ${canClaim && state.myVisitPrice == null ? `<div class="muted">حدد سعر الكشف في ملفك الأول عشان تقدر تستلم الطلب.</div>` : ''}
       </div>
 
       ${offers.length ? `<div class="item"><div class="title">العروض (${offers.length})</div>

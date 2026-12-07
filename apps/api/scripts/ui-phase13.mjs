@@ -49,7 +49,7 @@ async function makeProvider({ phone, name, tradeSlug, areaSlug, visitPrice }) {
     }
     check(`provider ready: ${name}`, true, !!token);
     const me = await call('GET', '/providers/me', { token });
-    if (reg.status === 201) check(`visit price saved for ${name}`, visitPrice, me.json?.visitPrice);
+    if (reg.status === 201 && visitPrice != null) check(`visit price saved for ${name}`, visitPrice, me.json?.visitPrice);
     const ap = await call('POST', `/admin/providers/${me.json.id}/approve`, { token: ATOK });
     check(`approve ${name}`, 201, ap.status);
     return { token, profileId: me.json.id, name, phone };
@@ -108,6 +108,20 @@ if (MODE === 'FIRST_TAKER') {
     check('loser told why', true, /اتاخد/.test(String(loser?.reason || '')));
     const winner = (after.json?.assignments || []).find((a) => a.provider.id === P1.profileId);
     check('winner assignment accepted', 'ACCEPTED', winner?.status);
+
+    // رقم العميل: للصنايعي اللي استلم بس
+    const p1view = await call('GET', '/requests/' + id1, { token: P1.token });
+    check('claiming provider sees the customer phone', true, /^01\d{9}$/.test(String(p1view.json?.customer?.phone || '')));
+    const p2view = await call('GET', '/requests/' + id1, { token: P2.token });
+    check('other matched provider gets no phone', null, p2view.json?.customer?.phone ?? null);
+
+    // مينفعش يستلم من غير سعر كشف
+    const P6 = await makeProvider({ phone: '01000000096', name: 'صنايعي و', tradeSlug: 'electrical', areaSlug: 'maabda' });
+    const r6 = await call('POST', '/requests', { token: CTOK, body: { tradeSlug: 'electrical', areaSlug: 'maabda', note: 'من غير سعر كشف', timing: 'now' } });
+    check('request for the no-price provider', 201, r6.status);
+    const claim6 = await call('POST', `/requests/${r6.json.id}/claim`, { token: P6.token });
+    check('claim refused without a visit price', 400, claim6.status);
+    check('refusal says why', true, /سعر الكشف/.test(String(claim6.json?.message || '')));
 
     const offerTry = await call('POST', `/requests/${id1}/offers`, { token: P2.token, body: { amount: 9000 } });
     check('offers closed while first-taker runs', 400, offerTry.status);
@@ -187,6 +201,7 @@ if (WITH_UI && MODE === 'FIRST_TAKER') {
     await sleep(2000);
     const afterClaim = await body(prov);
     check('provider lands on the claimed request', true, /أنا في الطريق/.test(afterClaim));
+    check('provider page shows the customer phone', true, /تليفون العميل/.test(afterClaim));
     await shot(prov, '02-provider-claimed');
 
     const cus = await newPage();
