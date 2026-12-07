@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AssignmentSweeperService } from '../requests/assignment-sweeper.service';
 import { MarketService } from '../market/market.service';
 import { AdminService } from './admin.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { isUuid } from '../common/utils/uuid';
 
 class RejectDto {
@@ -34,6 +35,7 @@ export class AdminController {
         private readonly sweeper: AssignmentSweeperService,
         private readonly market: MarketService,
         private readonly admin: AdminService,
+        private readonly notifications: NotificationsService,
     ) {}
 
     // ===== هوية اللوحة وصلاحياتها =====
@@ -114,6 +116,13 @@ export class AdminController {
             data: { status: 'VERIFIED', approvedById: user.id, approvedAt: new Date() },
             select: { id: true, status: true, approvedAt: true },
         });
+        await this.notifications.push(
+            profile.userId,
+            'provider.approved',
+            'تم اعتماد حسابك في RABTO',
+            'حسابك معتمد دلوقتي، وأي طلب في تخصصك ومنطقتك هيوصلك هنا وفي الإشعارات.',
+            { providerId: id, url: '/app/' },
+        );
         await this.prisma.auditLog.create({
             data: {
                 actorId: user.id,

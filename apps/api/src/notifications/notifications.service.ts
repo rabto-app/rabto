@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PushService } from '../push/push.service';
 
 export type NotificationKind =
     | 'request.assigned'
@@ -12,6 +13,7 @@ export type NotificationKind =
     | 'assignment.expired'
     | 'message.received'
     | 'rating.received'
+    | 'provider.approved'
     | 'shop.approved'
     | 'shop.rejected'
     | 'complaint.received'
@@ -29,7 +31,7 @@ export type NotificationKind =
 export class NotificationsService {
     private readonly logger = new Logger('Notifications');
 
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(private readonly prisma: PrismaService, private readonly pushService: PushService) {}
 
     async push(userId: string, kind: NotificationKind, title: string, body: string, payload?: Record<string, unknown>) {
         const row = await this.prisma.notification.create({
@@ -37,6 +39,9 @@ export class NotificationsService {
             select: { id: true, createdAt: true },
         });
         this.logger.log(`→ ${userId} | ${kind} | ${title}`);
+        // دفع للموبايل في الخلفية — لو فشل، الإشعار لسه موجود في القائمة جوه التطبيق
+        const url = (payload && (payload as any).url) || '/app/';
+        this.pushService.sendToUser(userId, title, body, url, kind).catch(() => {});
         return row;
     }
 

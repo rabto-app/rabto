@@ -78,6 +78,15 @@ await a.waitForSelector('.notice', { timeout: 10000 });
 const noticeText = await a.$eval('.notice', (e) => e.innerText);
 check('pending notice shown', true, /مستني موافقة الإدارة/.test(noticeText));
 await shot(a, '04-provider-pending-screen');
+// الإشعارات: الجرس بيفتح الشاشة
+await a.click('#bell');
+await wait(1200);
+check('notifications screen opens', true, /الإشعارات/.test(await a.evaluate(() => document.body.innerText)));
+await shot(a, '14-notifications-screen');
+await a.evaluate(() => { const t = [...document.querySelectorAll('#tabs a')].find((x) => x.dataset.tab === 'me'); if (t) t.click(); });
+await wait(1500);
+check('push card present on account screen', true, !!(await a.$('#push-card:not([hidden])')));
+await shot(a, '15-account-push-card');
 await a.evaluate(() => { const t = [...document.querySelectorAll('#tabs a')].find((x) => x.dataset.tab === 'profile'); t.click(); });
 await wait(900);
 check('profile shows workshop', 'ورشة سيد', await a.$eval('#p-workshop', (e) => e.value));

@@ -39,3 +39,33 @@ self.addEventListener('fetch', (e) => {
             .catch(() => caches.match(req).then((hit) => hit || caches.match('/app/')))
     );
 });
+
+// إشعارات الموبايل: بتوصل حتى لو التطبيق مقفول
+self.addEventListener('push', (e) => {
+    let data = {};
+    try { data = e.data ? e.data.json() : {}; } catch { data = {}; }
+    const title = data.title || 'RABTO';
+    const options = {
+        body: data.body || '',
+        icon: '/app/icon-192.png',
+        badge: '/app/icon-192.png',
+        dir: 'rtl',
+        lang: 'ar',
+        tag: data.tag || 'rabto',
+        data: { url: data.url || '/app/' },
+    };
+    e.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (e) => {
+    e.notification.close();
+    const url = (e.notification.data && e.notification.data.url) || '/app/';
+    e.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+            for (const c of list) {
+                if (c.url.includes('/app/')) { c.focus(); c.navigate(url); return; }
+            }
+            return self.clients.openWindow(url);
+        })
+    );
+});

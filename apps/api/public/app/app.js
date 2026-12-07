@@ -125,6 +125,9 @@ function showMain() {
   const isShop = role() === 'SHOP_OWNER';
   $('#hello').textContent = isProvider ? 'أهلاً يا صنايعي' : isShop ? 'أهلاً يا صاحب المحل' : 'أهلاً بيك';
   $('#sub').textContent = isProvider ? 'شغلك اللي جاي وعروضك' : isShop ? 'بيانات محلك' : 'اطلب خدمة وتابع الصنايعي';
+  const bell = $('#bell');
+  if (bell) bell.onclick = () => screenNotifications();
+  unreadBadge();
   $('#tabs').innerHTML = (TABS[role()] || TABS.CUSTOMER)
     .map((t) => `<a data-tab="${t.key}">${ICONS[t.key] || ''}${esc(t.label)}</a>`).join('');
   document.querySelectorAll('#tabs a').forEach((a) => { a.onclick = () => tab(a.dataset.tab); });
@@ -681,10 +684,102 @@ function screenMe() {
     <div class="item">
       <div class="title">عن التطبيق</div>
       <div class="muted">RABTO — كل خدماتك في مكان واحد. أسيوط · أبنوب · المعابدة.</div>
-      <div class="muted">إشعارات الموبايل (Push) لسه مش مفعّلة — محتاجة موافقة على حساب خدمة.</div>
+      <div class="muted">إشعارات الموبايل بتشتغل من غير أي خدمة مدفوعة: بتوصل حتى لو التطبيق مقفول، وأي إشعار فايت هتلاقيه في قائمة الإشعارات جوه التطبيق.</div>
+    </div>
+    <div class="item enable-card" id="push-card" hidden>
+      <div class="title">شغّل إشعارات الموبايل</div>
+      <div class="muted" id="push-note">عشان تعرف أول ما يوصلك طلب، حتى لو التطبيق مقفول.</div>
+      <button class="btn primary small" id="push-on" style="margin-top:8px">تشغيل الإشعارات</button>
     </div>
     <button class="btn danger" id="out">خروج من الحساب</button>`;
   $('#out').onclick = logout;
+  pushState().then((st) => {
+    const card = $('#push-card');
+    if (!card) return;
+    if (st === 'ask' || st === 'off') {
+      card.hidden = false;
+      $('#push-on').onclick = async () => {
+        const r = await enablePush();
+        $('#push-note').textContent = r.ok ? 'الإشعارات شغالة على الجهاز ده.' : 'مقدرناش نشغل الإشعارات على المتصفح ده.';
+        if (r.ok) $('#push-on').hidden = true;
+      };
+    } else if (st === 'on') {
+      card.hidden = false;
+      $('#push-note').textContent = 'الإشعارات شغالة على الجهاز ده.';
+      $('#push-on').hidden = true;
+    } else if (st === 'denied') {
+      card.hidden = false;
+      $('#push-note').textContent = 'الإشعارات مقفولة من إعدادات المتصفح. افتحها من إعدادات الموقع.';
+      $('#push-on').hidden = true;
+    } else {
+      card.hidden = false;
+      $('#push-note').textContent = 'على الآيفون: ضيف التطبيق للشاشة الرئيسية الأول، وبعدين شغّل الإشعارات من هنا.';
+      $('#push-on').hidden = true;
+    }
+  });
+}
+
+// ===== الإشعارات داخل التطبيق + إشعارات الموبايل =====
+async function unreadBadge() {
+  try {
+    const d = await api('/notifications?unread=1');
+    const n = d.unreadCount || 0;
+    const el = $('#bell-count');
+    if (el) { el.textContent = n > 9 ? '9+' : String(n); el.hidden = !n; }
+  } catch { /* مش مشكلة */ }
+}
+
+async function screenNotifications() {
+  loading();
+  try {
+    const d = await api('/notifications');
+    const rows = d.notifications || [];
+    $('#view').innerHTML = `
+      <div class="item"><div class="row"><span class="title">الإشعارات</span>
+        <button class="btn ghost small" id="read-all">تحديد الكل كمقروء</button></div></div>
+      ${rows.length ? rows.map((n) => `
+        <div class="item notif ${n.readAt ? 'read' : ''}" data-n="${esc(n.id)}">
+          <span class="dot"></span>
+          <div style="flex:1">
+            <div class="title">${esc(n.title)}</div>
+            <div class="muted">${esc(n.body)}</div>
+            <div class="t">${when(n.createdAt)}</div>
+          </div>
+        </div>`).join('') : '<div class="empty">مفيش إشعارات لسه.</div>'}
+      <button class="btn ghost" id="back-main">رجوع</button>`;
+    $('#read-all').onclick = async () => { await api('/notifications/read-all', { method: 'POST' }); unreadBadge(); screenNotifications(); };
+    document.querySelectorAll('[data-n]').forEach((el) => {
+      el.onclick = async () => { await api(`/notifications/${el.dataset.n}/read`, { method: 'POST' }); el.classList.add('read'); unreadBadge(); };
+    });
+    $('#back-main').onclick = () => tab((TABS[role()] || TABS.CUSTOMER)[0].key);
+  } catch (e) { errorBox(e); }
+}
+
+// اشتراك إشعارات الموبايل — بيحصل مرة واحدة بإذن المستخدم
+function urlB64ToUint8Array(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, why: 'unsupported' };
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return { ok: false, why: perm };
+  const reg = await navigator.serviceWorker.ready;
+  const cfg = await api('/push/public-key', { auth: false });
+  if (!cfg.enabled) return { ok: false, why: 'disabled' };
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(cfg.publicKey) });
+  await api('/push/subscribe', { method: 'POST', body: sub.toJSON() });
+  return { ok: true };
+}
+async function pushState() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  return sub ? 'on' : (Notification.permission === 'granted' ? 'off' : 'ask');
 }
 
 function sheet(html) { $('#sheet-body').innerHTML = html; $('#sheet').hidden = false; }

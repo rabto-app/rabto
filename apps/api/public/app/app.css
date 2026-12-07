@@ -86,3 +86,12 @@ textarea{min-height:86px;resize:vertical}
 
 .notice{border-right:4px solid var(--gold,#F3B544);background:#fffaf0}
 .dot[hidden]{display:none}
+
+.top-actions{display:flex;gap:6px;align-items:center}
+.bell{position:relative;padding:6px 10px}
+.badge-count{position:absolute;top:-6px;left:-6px;background:#e5484d;color:#fff;border-radius:999px;font-size:10.5px;padding:1px 5px;font-weight:700}
+.notif{display:flex;gap:10px;align-items:flex-start}
+.notif .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);margin-top:6px;flex:0 0 auto}
+.notif.read .dot{background:#d5dde5}
+.notif .t{font-size:11.5px;color:var(--muted)}
+.enable-card{border-right:4px solid var(--teal);background:#f2fbfb}

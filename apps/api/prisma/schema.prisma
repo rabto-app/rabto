@@ -82,47 +82,48 @@ enum UploadPurpose {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String?    @unique
-  phone        String?    @unique
-  passwordHash String?
-  name         String
-  role         Role       @default(CUSTOMER)
-  status       UserStatus @default(ACTIVE)
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String?    @unique
+  phone           String?    @unique
+  passwordHash    String?
+  name            String
+  role            Role       @default(CUSTOMER)
+  status          UserStatus @default(ACTIVE)
   suspendedReason String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  deletedAt    DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
 
-  providerProfile ProviderProfile?
-  sessions        Session[]
-  devices         Device[]
-  customerRequests Request[]  @relation("CustomerRequests")
-  assignedRequests Request[]  @relation("AssignedProvider")
-  messages        Message[]
-  ratingsGiven    Rating[]   @relation("RatingAuthor")
-  complaints      Complaint[] @relation("ComplaintAuthor")
-  handledComplaints Complaint[] @relation("ComplaintHandler")
-  notifications   Notification[]
-  ownedShops      Shop[]        @relation("ShopOwner")
-  permissions     AdminPermission[]
-  auditLogs       AuditLog[]
-  uploads         Upload[]
+  providerProfile   ProviderProfile?
+  sessions          Session[]
+  devices           Device[]
+  customerRequests  Request[]          @relation("CustomerRequests")
+  assignedRequests  Request[]          @relation("AssignedProvider")
+  messages          Message[]
+  ratingsGiven      Rating[]           @relation("RatingAuthor")
+  complaints        Complaint[]        @relation("ComplaintAuthor")
+  handledComplaints Complaint[]        @relation("ComplaintHandler")
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  ownedShops        Shop[]             @relation("ShopOwner")
+  permissions       AdminPermission[]
+  auditLogs         AuditLog[]
+  uploads           Upload[]
 
   @@index([role, status])
   @@map("users")
 }
 
 model Session {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  refreshHash  String
-  userAgent    String?
-  ip           String?
-  createdAt    DateTime @default(now())
-  lastUsedAt   DateTime @default(now())
-  revokedAt    DateTime?
-  expiresAt    DateTime
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  refreshHash String
+  userAgent   String?
+  ip          String?
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime  @default(now())
+  revokedAt   DateTime?
+  expiresAt   DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -160,17 +161,17 @@ model Trade {
 }
 
 model Area {
-  id          String    @id @default(uuid()) @db.Uuid
-  slug        String    @unique
-  nameAr      String
-  centerAr    String?
+  id            String    @id @default(uuid()) @db.Uuid
+  slug          String    @unique
+  nameAr        String
+  centerAr      String?
   governorateAr String?
-  active      Boolean   @default(true)
+  active        Boolean   @default(true)
   // إحداثيات تقريبية لمركز المنطقة — بتستخدم لاختيار أقرب منطقة من موقع الموبايل
-  lat         Float?
-  lon         Float?
-  createdAt   DateTime  @default(now())
-  deletedAt   DateTime?
+  lat           Float?
+  lon           Float?
+  createdAt     DateTime  @default(now())
+  deletedAt     DateTime?
 
   providerAreas ProviderArea[]
   requests      Request[]
@@ -198,11 +199,11 @@ model ProviderProfile {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  trades  ProviderTrade[]
-  areas   ProviderArea[]
-  offers  Offer[]
+  trades      ProviderTrade[]
+  areas       ProviderArea[]
+  offers      Offer[]
   assignments RequestAssignment[]
-  ratings Rating[]
+  ratings     Rating[]
 
   @@index([status, available])
   @@map("provider_profiles")
@@ -231,30 +232,30 @@ model ProviderArea {
 }
 
 model Request {
-  id           String        @id @default(uuid()) @db.Uuid
-  code         String        @unique
-  customerId   String        @db.Uuid
-  tradeId      String        @db.Uuid
-  areaId       String        @db.Uuid
-  place        String        @default("home")
-  timing       String        @default("now")
-  scheduledAt  DateTime?
-  note         String
+  id                 String        @id @default(uuid()) @db.Uuid
+  code               String        @unique
+  customerId         String        @db.Uuid
+  tradeId            String        @db.Uuid
+  areaId             String        @db.Uuid
+  place              String        @default("home")
+  timing             String        @default("now")
+  scheduledAt        DateTime?
+  note               String
   // منطقة مكتوبة باليد لما تكون مش في قائمة المراكز والقرى
-  areaText     String?
-  status       RequestStatus @default(SEARCHING)
-  assignedProviderId String? @db.Uuid
-  agreedAmount Int?
-  cancelReason String?
-  reroutes     Int           @default(0)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  closedAt     DateTime?
+  areaText           String?
+  status             RequestStatus @default(SEARCHING)
+  assignedProviderId String?       @db.Uuid
+  agreedAmount       Int?
+  cancelReason       String?
+  reroutes           Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  closedAt           DateTime?
 
-  customer  User    @relation("CustomerRequests", fields: [customerId], references: [id])
-  provider  User?   @relation("AssignedProvider", fields: [assignedProviderId], references: [id])
-  trade     Trade   @relation(fields: [tradeId], references: [id])
-  area      Area    @relation(fields: [areaId], references: [id])
+  customer User  @relation("CustomerRequests", fields: [customerId], references: [id])
+  provider User? @relation("AssignedProvider", fields: [assignedProviderId], references: [id])
+  trade    Trade @relation(fields: [tradeId], references: [id])
+  area     Area  @relation(fields: [areaId], references: [id])
 
   assignments RequestAssignment[]
   offers      Offer[]
@@ -336,16 +337,16 @@ model Rating {
 }
 
 model Complaint {
-  id            String          @id @default(uuid()) @db.Uuid
-  requestId     String          @db.Uuid
-  customerId    String          @db.Uuid
-  subject       String
-  body          String?
-  status        ComplaintStatus @default(OPEN)
-  handledById   String?         @db.Uuid
+  id             String          @id @default(uuid()) @db.Uuid
+  requestId      String          @db.Uuid
+  customerId     String          @db.Uuid
+  subject        String
+  body           String?
+  status         ComplaintStatus @default(OPEN)
+  handledById    String?         @db.Uuid
   resolutionNote String?
-  createdAt     DateTime        @default(now())
-  closedAt      DateTime?
+  createdAt      DateTime        @default(now())
+  closedAt       DateTime?
 
   request   Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
   customer  User    @relation("ComplaintAuthor", fields: [customerId], references: [id])
@@ -353,6 +354,30 @@ model Complaint {
 
   @@index([status, createdAt])
   @@map("complaints")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+
+  @@map("app_settings")
+}
+
+model PushSubscription {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  endpoint  String    @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime  @default(now())
+  lastOkAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 model Notification {
@@ -372,11 +397,11 @@ model Notification {
 }
 
 model AdminPermission {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  permission String
-  grantedById String? @db.Uuid
-  createdAt  DateTime @default(now())
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  permission  String
+  grantedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -439,8 +464,8 @@ model Shop {
   updatedAt     DateTime   @updatedAt
   deletedAt     DateTime?
 
-  owner    User      @relation("ShopOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  area     Area?     @relation(fields: [areaId], references: [id])
+  owner    User        @relation("ShopOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  area     Area?       @relation(fields: [areaId], references: [id])
   products Product[]
   orders   ShopOrder[]
 
@@ -470,12 +495,12 @@ model Product {
 }
 
 model ShopOrder {
-  id        String   @id @default(uuid()) @db.Uuid
-  shopId    String   @db.Uuid
-  customerId String  @db.Uuid
-  status    String   @default("pending")
-  totalEgp  Int?
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid()) @db.Uuid
+  shopId     String   @db.Uuid
+  customerId String   @db.Uuid
+  status     String   @default("pending")
+  totalEgp   Int?
+  createdAt  DateTime @default(now())
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 

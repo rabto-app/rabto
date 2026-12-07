@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module';
 import { MarketModule } from './market/market.module';
 import { ProvidersModule } from './providers/providers.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PushModule } from './push/push.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { RequestsModule } from './requests/requests.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -23,6 +24,7 @@ import { PrismaModule } from './prisma/prisma.module';
         CatalogModule,
         ProvidersModule,
         NotificationsModule,
+        PushModule,
         ChatModule,
         RequestsModule,
         RatingsModule,
