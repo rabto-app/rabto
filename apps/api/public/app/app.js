@@ -6,7 +6,7 @@ const state = {
   refresh: localStorage.getItem(K.refresh) || null,
   expires: Number(localStorage.getItem(K.expires) || 0),
   me: JSON.parse(localStorage.getItem(K.user) || 'null'),
-  tab: null, poll: null,
+  tab: null, poll: null, myVisitPrice: null,
 };
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -385,14 +385,18 @@ async function openRequest(id) {
     const mineOffer = offers.find((o) => o.provider && o.provider.id === myId);
     const myAssignment = (r.assignments || []).find((a) => a.provider && a.provider.id === myId);
     const isAssigned = !!myAssignment && myAssignment.status === 'ACCEPTED';
-    const canOffer = role() === 'PROVIDER' && r.status === 'SEARCHING' && !mineOffer && !!myAssignment && myAssignment.status === 'OFFERED';
+    const mode = r.routingMode || 'FIRST_TAKER';
+    const canTake = role() === 'PROVIDER' && r.status === 'SEARCHING' && !!myAssignment && myAssignment.status === 'OFFERED';
+    const canClaim = canTake && mode === 'FIRST_TAKER';
+    const canOffer = canTake && mode !== 'FIRST_TAKER' && !mineOffer;
 
     $('#view').innerHTML = `
       <div class="item">
         <div class="row"><span class="title">${esc(r.trade?.nameAr || r.trade || '')}</span>${badge(r.status)}</div>
         <div>${esc(r.note || '')}</div>
         <div class="muted">${esc(r.code || '')} · ${esc(r.area?.nameAr || r.area || '')} · ${when(r.createdAt)}</div>
-        ${r.agreedAmount ? `<div class="price">المتفق عليه: ${money(r.agreedAmount)}</div>` : ''}
+        ${r.agreedAmount != null ? `<div class="price">${mode === 'FIRST_TAKER' ? 'سعر الكشف: ' + money(r.agreedAmount) + ' — والباقي بعد المعاينة' : 'المتفق عليه: ' + money(r.agreedAmount)}</div>` : ''}
+        ${isCustomer && r.status === 'SEARCHING' ? `<div class="muted">${mode === 'FIRST_TAKER' ? 'بنبلغ كل الصنايعية المتاحين في منطقتك، وأول واحد يستلم الطلب هيظهر هنا بسعر الكشف.' : 'بنبلغ كل الصنايعية المتاحين في منطقتك، وأول ما حد يبعت سعره هتلاقيه هنا.'}</div>` : ''}
         ${(() => { const a = (r.assignments || []).find((x) => x.status === 'ACCEPTED'); return a ? `<div class="muted">الصنايعي: ${esc(a.provider?.user?.name || a.provider?.workshopName || '')}</div>` : ''; })()}
       </div>
 
@@ -404,6 +408,7 @@ async function openRequest(id) {
       </div>` : ''}
 
       <div class="actions">
+        ${canClaim ? `<button class="btn gold" id="claim">استلم الطلب${state.myVisitPrice != null ? ' — كشف ' + money(state.myVisitPrice) : ''}</button>` : ''}
         ${canOffer ? `<button class="btn gold" id="offer">اعرض سعرك</button>` : ''}
         ${isAssigned && r.status === 'ACCEPTED' ? `<button class="btn primary" id="st-onway">أنا في الطريق</button>` : ''}
         ${isAssigned && r.status === 'ON_WAY' ? `<button class="btn primary" id="st-working">بدأت الشغل</button>` : ''}
@@ -428,6 +433,11 @@ async function openRequest(id) {
     if (accept) accept.onclick = async () => {
       try { await api(`/requests/${id}/offers/${accept.dataset.accept}/accept`, { method: 'POST' }); toast('قبلت العرض', 'ok'); openRequest(id); }
       catch (e) { toast(e.message, 'err'); }
+    };
+    if ($('#claim')) $('#claim').onclick = async () => {
+      $('#claim').disabled = true;
+      try { await api(`/requests/${id}/claim`, { method: 'POST' }); toast('الطلب بقى بتاعك', 'ok'); openRequest(id); }
+      catch (e) { toast(e.message, 'err'); $('#claim').disabled = false; }
     };
     if ($('#offer')) $('#offer').onclick = () => offerForm(id);
     if ($('#st-onway')) $('#st-onway').onclick = () => move(id, 'on-way', 'تمام، في الطريق');
@@ -557,14 +567,33 @@ async function screenJobs() {
     const notice = await pendingNotice();
     const data = await api('/requests/me');
     const rows = data.requests || [];
-    $('#view').innerHTML = notice + (rows.length ? rows.map((r) => `
+    const mode = data.routingMode || 'FIRST_TAKER';
+    state.myVisitPrice = data.visitPrice == null ? null : data.visitPrice;
+    const hint = mode === 'FIRST_TAKER'
+      ? `<div class="muted" style="padding:10px 4px">${state.myVisitPrice == null ? 'حدد سعر الكشف في ملفك عشان العميل يشوفه قبل ما توصل.' : 'سعر الكشف بتاعك: ' + money(state.myVisitPrice) + ' — أول واحد يستلم الطلب بياخده.'}</div>`
+      : '';
+    $('#view').innerHTML = notice + (rows.length ? rows.map((r) => {
+      const open = r.assignmentStatus === 'OFFERED' && r.status === 'SEARCHING';
+      return `
       <div class="item" data-open="${r.id}">
         <div class="row"><span class="title">${esc(r.trade?.nameAr || r.trade || '')} — ${esc(r.area?.nameAr || r.area || '')}</span>${badge(r.status)}</div>
         <div class="muted">${esc(r.note || '')}</div>
         <div class="row"><span class="muted">${esc(r.code || '')}</span>
           ${r.assignmentStatus ? `<span class="muted">توجيه: ${esc(ST[r.assignmentStatus] || r.assignmentStatus)}</span>` : ''}</div>
-      </div>`).join('') : '<div class="empty">مفيش شغل موجه لك دلوقتي.</div>');
+        ${open ? `<button class="btn ${mode === 'OFFERS' ? 'gold' : 'primary'} small" data-take="${r.id}" style="margin-top:8px">${mode === 'OFFERS' ? 'ابعت سعرك' : 'استلم الطلب'}</button>` : ''}
+      </div>`;
+    }).join('') + hint : '<div class="empty">مفيش شغل موجه لك دلوقتي.</div>');
     document.querySelectorAll('[data-open]').forEach((el) => { el.onclick = () => openRequest(el.dataset.open); });
+    document.querySelectorAll('[data-take]').forEach((el) => {
+      el.onclick = async (ev) => {
+        ev.stopPropagation();
+        const id = el.dataset.take;
+        if (mode === 'OFFERS') { await openRequest(id); return offerForm(id); }
+        el.disabled = true;
+        try { await api(`/requests/${id}/claim`, { method: 'POST' }); toast('الطلب بقى بتاعك', 'ok'); openRequest(id); }
+        catch (e) { toast(e.message, 'err'); el.disabled = false; }
+      };
+    });
   } catch (e) { errorBox(e); }
 }
 
@@ -589,7 +618,9 @@ async function screenProviderProfile() {
       </div>
       <div class="item"><div class="title">بيانات الورشة</div>
         <label class="muted">اسم الورشة</label><input id="p-workshop" value="${esc(me.workshopName || '')}" />
-        <label class="muted">مواعيد الشغل</label><input id="p-hours" value="${esc(me.workingHours || '')}" placeholder="مثال: كل يوم من 9 لـ 9، الجمعة إجازة" /></div>
+        <label class="muted">مواعيد الشغل</label><input id="p-hours" value="${esc(me.workingHours || '')}" placeholder="مثال: كل يوم من 9 لـ 9، الجمعة إجازة" />
+        <label class="muted">سعر الكشف بالجنيه (العميل بيشوفه قبل ما توصل)</label>
+        <input id="p-visit" type="number" min="0" inputmode="numeric" value="${me.visitPrice == null ? '' : Math.round(me.visitPrice / 100)}" placeholder="مثال: 50" /></div>
       <button class="btn primary" id="save-profile">حفظ الملف</button>`;
     const readProfileAreas = areaMultiWire('p-area', myAreas);
     $('#save-profile').onclick = async () => {
@@ -597,7 +628,10 @@ async function screenProviderProfile() {
       const picked = readProfileAreas();
       const areaSlugs = picked.slugs;
       try {
-        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs, workshopName: $('#p-workshop').value.trim() || undefined, workingHours: $('#p-hours').value.trim() || undefined, areaText: picked.text || undefined } });
+        const visitRaw = $('#p-visit').value.trim();
+        const visitPrice = visitRaw === '' ? undefined : Math.round(Number(visitRaw) * 100);
+        if (visitPrice !== undefined && (!Number.isFinite(visitPrice) || visitPrice < 0)) return toast('سعر الكشف غير صحيح', 'err');
+        await api('/providers/me', { method: 'PUT', body: { tradeSlugs, areaSlugs, workshopName: $('#p-workshop').value.trim() || undefined, workingHours: $('#p-hours').value.trim() || undefined, areaText: picked.text || undefined, visitPrice } });
         toast('الملف اتحفظ', 'ok');
       } catch (e) { toast(e.message, 'err'); }
     };
@@ -876,6 +910,12 @@ async function boot() {
       if (!body.tradeSlugs.length) return regError('اختار تخصصك على الأقل');
       if (!body.areaSlugs.length) return regError('اختار منطقة شغل على الأقل');
       const w = $('#r-workshop').value.trim(); if (w) body.workshopName = w;
+      const vp = $('#r-visit') ? $('#r-visit').value.trim() : '';
+      if (vp !== '') {
+        const piastres = Math.round(Number(vp) * 100);
+        if (!Number.isFinite(piastres) || piastres < 0) return regError('سعر الكشف غير صحيح');
+        body.visitPrice = piastres;
+      }
     }
     if (r === 'SHOP_OWNER') {
       body.shopName = $('#r-shop-name').value.trim();

@@ -48,6 +48,13 @@ export class RequestsController {
         return this.requests.createOffer(user, id, dto);
     }
 
+    // الاستلام المباشر: أول صنايعي يستلم الطلب بياخده بسعر الكشف
+    @Roles(Role.PROVIDER)
+    @Post(':id/claim')
+    claim(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+        return this.requests.claim(user, id);
+    }
+
     @Roles(Role.PROVIDER)
     @Post(':id/decline')
     decline(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: DeclineDto) {

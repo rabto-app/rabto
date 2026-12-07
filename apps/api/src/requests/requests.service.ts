@@ -12,6 +12,7 @@ import { CancelDto } from './dto/cancel.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { DeclineDto } from './dto/decline.dto';
+import { ROUTING_MODE, isFirstTaker } from './routing.config';
 
 // العرض بيفضل مفتوح للصنايعي مدة محددة، وبعدها بيتحسب مرفوض ويتوجه لصنايعي تاني
 const OFFER_TTL_MINUTES = Number(process.env.ASSIGNMENT_TTL_MINUTES ?? 10);
@@ -70,21 +71,25 @@ export class RequestsService {
             select: { id: true },
         });
 
-        const routing = await this.assignOne(request.id);
+        const routing = await this.broadcast(request.id);
 
         return this.detail(request.id, user, { routing, trade, area });
     }
 
-    // التوجيه: صنايعي واحد بس، أعلى تقييم وأقل شغل مفتوح، ومش بيتكرر على نفس الطلب
-    async assignOne(requestId: string) {
+    // ============ التوزيع: الطلب بيروح لكل الصنايعية المطابقين مرة واحدة ============
+    // المطابقة: معتمد + متاح + شغال في التخصص ده + مغطي المنطقة دي + ماخدش الطلب ده قبل كده
+    async broadcast(requestId: string) {
         const request = await this.prisma.request.findUniqueOrThrow({
             where: { id: requestId },
             select: {
-                id: true, code: true, tradeId: true, areaId: true,
+                id: true, code: true, tradeId: true, areaId: true, status: true,
                 trade: { select: { nameAr: true } },
                 area: { select: { nameAr: true } },
             },
         });
+        if (request.status !== 'SEARCHING') {
+            return { matched: false, providers: 0, candidatesConsidered: 0, reason: 'الطلب مش في مرحلة البحث' };
+        }
 
         const candidates = await this.prisma.providerProfile.findMany({
             where: {
@@ -95,63 +100,41 @@ export class RequestsService {
                 areas: { some: { areaId: request.areaId } },
                 assignments: { none: { requestId } },
             },
-            select: {
-                id: true,
-                userId: true,
-                ratingAvg: true,
-                jobsCount: true,
-                workshopName: true,
-                user: { select: { name: true } },
-                _count: { select: { assignments: { where: { status: 'OFFERED' } } } },
-            },
-            take: 50,
+            select: { id: true, userId: true },
+            take: 100,
         });
 
-        const candidatesConsidered = candidates.length;
-        if (candidatesConsidered === 0) {
-            return { matched: false, candidatesConsidered, reason: 'مفيش صنايعي معتمد متاح للتخصص والمنطقة دي دلوقتي' };
+        if (candidates.length === 0) {
+            return { matched: false, providers: 0, candidatesConsidered: 0, reason: 'مفيش صنايعي معتمد متاح للتخصص والمنطقة دي دلوقتي' };
         }
 
-        candidates.sort((a, b) => {
-            const load = a._count.assignments - b._count.assignments;
-            if (load !== 0) return load;
-            const rating = Number(b.ratingAvg) - Number(a.ratingAvg);
-            if (rating !== 0) return rating;
-            const jobs = b.jobsCount - a.jobsCount;
-            if (jobs !== 0) return jobs;
-            return a.id < b.id ? -1 : 1;
+        const expiresAt = new Date(Date.now() + OFFER_TTL_MINUTES * 60 * 1000);
+        await this.prisma.requestAssignment.createMany({
+            data: candidates.map((c) => ({ requestId, providerId: c.id, status: 'OFFERED' as const, expiresAt })),
+            skipDuplicates: true,
         });
 
-        const chosen = candidates[0];
-        const expiresAt = new Date(Date.now() + OFFER_TTL_MINUTES * 60 * 1000);
+        // إشعار لكل واحد فيهم — كلهم شايفين الطلب في نفس الوقت
+        for (const c of candidates) {
+            await this.notifications.push(
+                c.userId,
+                'request.assigned',
+                'طلب جديد في منطقتك',
+                isFirstTaker()
+                    ? `عندك طلب ${request.code} (${request.trade.nameAr} — ${request.area.nameAr}). أول واحد يستلمه بياخده.`
+                    : `عندك طلب ${request.code} (${request.trade.nameAr} — ${request.area.nameAr}). ابعت سعرك للعميل.`,
+                { requestId, code: request.code, expiresAt },
+            );
+        }
 
-        await this.prisma.$transaction([
-            this.prisma.requestAssignment.create({
-                data: { requestId, providerId: chosen.id, status: 'OFFERED', expiresAt },
-            }),
-            this.prisma.request.update({
-                where: { id: requestId },
-                data: { assignedProviderId: chosen.userId },
-            }),
-        ]);
+        return { matched: true, providers: candidates.length, candidatesConsidered: candidates.length, expiresAt };
+    }
 
-        // إشعار الصنايعي إن فيه طلب وصله
-        await this.notifications.push(
-            chosen.userId,
-            'request.assigned',
-            'طلب جديد وصلك',
-            `عندك طلب ${request.code} (${request.trade.nameAr} — ${request.area.nameAr}). العرض مفتوح ${OFFER_TTL_MINUTES} دقيقة.`,
-            { requestId, code: request.code, expiresAt },
-        );
-
-        return {
-            matched: true,
-            candidatesConsidered,
-            providerId: chosen.id,
-            providerName: chosen.user.name,
-            workshopName: chosen.workshopName,
-            expiresAt,
-        };
+    // لما كل العروض المفتوحة تقفل (رفض أو مهلة) بنبعت الطلب لصنايعية جداد لو في حد اتاح بعد كده
+    async afterAssignmentClosed(requestId: string) {
+        const open = await this.prisma.requestAssignment.count({ where: { requestId, status: 'OFFERED' } });
+        if (open > 0) return { matched: true, providers: open, skipped: 'فيه صنايعية لسه مستنيين ردهم' };
+        return this.broadcast(requestId);
     }
 
     private async nextCode(): Promise<string> {
@@ -168,7 +151,7 @@ export class RequestsService {
                 select: listSelect,
                 take: 50,
             });
-            return { role: 'CUSTOMER', count: rows.length, requests: rows.map(shapeRequest) };
+            return { role: 'CUSTOMER', routingMode: ROUTING_MODE, count: rows.length, requests: rows.map(shapeRequest) };
         }
         if (user.role === 'PROVIDER') {
             const profile = await this.providerProfileOf(user.id);
@@ -186,6 +169,8 @@ export class RequestsService {
             });
             return {
                 role: 'PROVIDER',
+                routingMode: ROUTING_MODE,
+                visitPrice: profile.visitPrice ?? null,
                 count: rows.length,
                 requests: rows.map((r) => ({
                     assignmentStatus: r.status,
@@ -237,11 +222,59 @@ export class RequestsService {
 
         return {
             ...shapeRequest(request),
+            routingMode: ROUTING_MODE,
             customer: request.customer,
             assignments: request.assignments,
             offers: request.offers,
             ...extra,
         };
+    }
+
+    // ============ أول صنايعي يستلم الطلب بياخده (قاعدة المرحلة الأولى) ============
+    async claim(user: AuthUser, requestId: string) {
+        if (!isFirstTaker()) {
+            throw new BadRequestException('الاستلام المباشر مقفول دلوقتي — ابعت سعرك والعميل يختار');
+        }
+        const { request, profile, assignment } = await this.loadAssigned(user, requestId);
+        if (assignment.status !== 'OFFERED') throw new ConflictException('العرض ده مش مفتوح خلاص');
+        if (request.status !== 'SEARCHING') throw new ConflictException('الطلب اتاخد خلاص');
+
+        const price = profile.visitPrice ?? null;
+
+        // القفل على حالة الطلب: لو اتنين دوسوا استلام في نفس اللحظة واحد بس بيكسب
+        const won = await this.prisma.$transaction(async (tx) => {
+            const upd = await tx.request.updateMany({
+                where: { id: request.id, status: 'SEARCHING' },
+                data: { status: 'ACCEPTED', assignedProviderId: user.id, agreedAmount: price },
+            });
+            if (upd.count === 0) return false;
+            await tx.requestAssignment.updateMany({
+                where: { requestId: request.id, providerId: profile.id, status: 'OFFERED' },
+                data: { status: 'ACCEPTED', respondedAt: new Date() },
+            });
+            await tx.requestAssignment.updateMany({
+                where: { requestId: request.id, status: 'OFFERED', NOT: { providerId: profile.id } },
+                data: { status: 'DECLINED', respondedAt: new Date(), reason: 'الطلب اتاخد من صنايعي تاني' },
+            });
+            await tx.offer.updateMany({
+                where: { requestId: request.id, status: 'PENDING' },
+                data: { status: 'REJECTED', respondedAt: new Date() },
+            });
+            return true;
+        });
+        if (!won) throw new ConflictException('الطلب اتاخد من صنايعي تاني قبل ما تلحق');
+
+        await this.notifications.push(
+            request.customerId,
+            'request.claimed',
+            'صنايعي استلم طلبك',
+            price != null
+                ? `صنايعي استلم طلبك ${request.code}. سعر الكشف ${price / 100} جنيه، والباقي بعد المعاينة.`
+                : `صنايعي استلم طلبك ${request.code}. اتفق معاه على السعر في الشات.`,
+            { requestId: request.id, code: request.code, visitPrice: price },
+        );
+
+        return this.detail(request.id, user, { claimed: true, visitPrice: price });
     }
 
     // ============ الصنايعي يرفض أو يسيب العرض يفوت ============
@@ -265,13 +298,16 @@ export class RequestsService {
             }),
         ]);
 
-        // بنوجّهه لصنايعي تاني واحد بس، مش بنبعت لحد تاني في نفس الوقت
-        const routing = await this.assignOne(request.id);
+        // باقي الصنايعية عندهم الطلب مفتوح برضه؛ لو مفيش حد فاضل بنبعت لصنايعية جداد
+        const routing = await this.afterAssignmentClosed(request.id);
         return this.detail(request.id, user, { routing, declinedProviderId: profile.id });
     }
 
     // ============ عرض السعر ============
     async createOffer(user: AuthUser, requestId: string, dto: CreateOfferDto) {
+        if (isFirstTaker()) {
+            throw new BadRequestException('الاستلام المباشر شغال دلوقتي — استلم الطلب بدل ما تبعت سعر');
+        }
         const { request, profile, assignment } = await this.loadAssigned(user, requestId);
         if (assignment.status !== 'OFFERED') throw new ConflictException('العرض ده مش مفتوح خلاص');
         if (request.status !== 'SEARCHING') throw new ConflictException('الطلب مش في مرحلة البحث');
@@ -331,28 +367,32 @@ export class RequestsService {
         });
         if (!offer || offer.requestId !== request.id) throw new NotFoundException('العرض مش موجود');
         if (offer.status !== 'PENDING') throw new ConflictException('العرض ده مش مفتوح');
-        if (offer.provider.userId !== request.assignedProviderId) {
-            throw new ConflictException('العرض مش من الصنايعي المخصص للطلب');
-        }
 
-        await this.prisma.$transaction([
-            this.prisma.offer.update({
+        const won = await this.prisma.$transaction(async (tx) => {
+            const upd = await tx.request.updateMany({
+                where: { id: request.id, status: 'SEARCHING' },
+                data: { status: 'ACCEPTED', agreedAmount: offer.amount, assignedProviderId: offer.provider.userId },
+            });
+            if (upd.count === 0) return false;
+            await tx.offer.update({
                 where: { id: offer.id },
                 data: { status: 'ACCEPTED', respondedAt: new Date() },
-            }),
-            this.prisma.offer.updateMany({
+            });
+            await tx.offer.updateMany({
                 where: { requestId: request.id, status: 'PENDING', NOT: { id: offer.id } },
                 data: { status: 'REJECTED', respondedAt: new Date() },
-            }),
-            this.prisma.requestAssignment.updateMany({
+            });
+            await tx.requestAssignment.updateMany({
                 where: { requestId: request.id, providerId: offer.provider.id, status: 'OFFERED' },
                 data: { status: 'ACCEPTED', respondedAt: new Date() },
-            }),
-            this.prisma.request.update({
-                where: { id: request.id },
-                data: { status: 'ACCEPTED', agreedAmount: offer.amount, assignedProviderId: offer.provider.userId },
-            }),
-        ]);
+            });
+            await tx.requestAssignment.updateMany({
+                where: { requestId: request.id, status: 'OFFERED', NOT: { providerId: offer.provider.id } },
+                data: { status: 'DECLINED', respondedAt: new Date(), reason: 'العميل اختار صنايعي تاني' },
+            });
+            return true;
+        });
+        if (!won) throw new ConflictException('الطلب اتقفل خلاص');
 
         await this.notifications.push(
             offer.provider.userId,
@@ -377,6 +417,12 @@ export class RequestsService {
             throw new ConflictException('الطلب ده مش ممكن يتلغي في حالته الحالية');
         }
 
+        // بنجيب اللي معاهم الطلب قبل ما نقفله، عشان نبلغهم بعد كده
+        const holders = await this.prisma.requestAssignment.findMany({
+            where: { requestId: request.id, status: { in: ['OFFERED', 'ACCEPTED'] } },
+            select: { provider: { select: { userId: true } } },
+        });
+
         await this.prisma.$transaction([
             this.prisma.request.update({
                 where: { id: request.id },
@@ -392,9 +438,12 @@ export class RequestsService {
             }),
         ]);
 
-        if (request.assignedProviderId) {
+        // كل اللي كان معاه الطلب مفتوح لازم يعرف إنه اتلغى، واللي استلمه كمان
+        const tell = new Set<string>(holders.map((h) => h.provider.userId));
+        if (request.assignedProviderId) tell.add(request.assignedProviderId);
+        for (const userId of tell) {
             await this.notifications.push(
-                request.assignedProviderId,
+                userId,
                 'request.cancelled',
                 'العميل لغى الطلب',
                 `الطلب اتلغى${dto.reason ? ': ' + dto.reason : '.'}`,
@@ -408,6 +457,10 @@ export class RequestsService {
     // ============ حالات التنفيذ: في الطريق، شغال، خلص ============
     private async moveStatus(user: AuthUser, requestId: string, from: string[], to: 'ON_WAY' | 'WORKING' | 'DONE') {
         const { request } = await this.loadAssigned(user, requestId);
+        // اللي بيحرك حالة الطلب هو الصنايعي اللي الطلب بقى بتاعه، مش أي حد وصله
+        if (request.assignedProviderId !== user.id) {
+            throw new ForbiddenException('الطلب ده مش بتاعك — حد تاني استلمه');
+        }
         if (!from.includes(request.status)) {
             throw new ConflictException(`الطلب مش في الحالة اللي تسمح بالخطوة دي (حالته ${request.status})`);
         }
@@ -463,7 +516,7 @@ export class RequestsService {
     private providerProfileMaybe(userId: string) {
         return this.prisma.providerProfile.findUnique({
             where: { userId },
-            select: { id: true, status: true },
+            select: { id: true, status: true, visitPrice: true },
         });
     }
 

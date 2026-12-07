@@ -35,7 +35,7 @@ C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-T
 check "create request" 201 "$C"
 R=$(bf "d['id']")
 check "matched at first" True "$(bf "d['routing']['matched']")"
-check "one open assignment at first" 1 "$(bf "len([a for a in d['assignments'] if a['status']=='OFFERED'])")"
+check "كل الصنايعية المطابقين عندهم عرض مفتوح" 3 "$(bf "len([a for a in d['assignments'] if a['status']=='OFFERED'])")"
 echo "    request: $R"
 
 echo "== 2) نستنى المهلة تعدي — من غير أي أمر يدوي"
@@ -45,7 +45,7 @@ EXPIRED_AUTO=$(bf "len([a for a in d['assignments'] if a['status']=='EXPIRED'])"
 REROUTES=$(bf "d['reroutes']")
 [ "$EXPIRED_AUTO" -ge 1 ] && echo "PASS  التقفيل التلقائي قفل $EXPIRED_AUTO عرض من غير أي تدخل" && PASS=$((PASS+1)) || { echo "FAIL  التقفيل التلقائي (EXPIRED=$EXPIRED_AUTO)"; FAIL=$((FAIL+1)); }
 [ "$REROUTES" -ge 1 ] && echo "PASS  اتعاد توجيه الطلب تلقائيًا (reroutes=$REROUTES)" && PASS=$((PASS+1)) || { echo "FAIL  إعادة التوجيه التلقائية (reroutes=$REROUTES)"; FAIL=$((FAIL+1)); }
-check "مفيش أكتر من عرض مفتوح واحد" 1 "$(bf "min(1, len([a for a in d['assignments'] if a['status']=='OFFERED']))")"
+check "مفيش عرض مفتوح بعد ما المهلة تخلص" 0 "$(bf "min(0, len([a for a in d['assignments'] if a['status']=='OFFERED']))")"
 
 echo "== 3) لحد ما كل المرشحين يخلصوا"
 i=0

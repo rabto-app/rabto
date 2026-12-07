@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class RegisterDto {
     // الإيميل اختياري. الموبايل هو الأساس.
@@ -28,6 +28,8 @@ export class RegisterDto {
     @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) tradeSlugs?: string[];
     @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) areaSlugs?: string[];
     @IsOptional() @IsString() @MaxLength(120) workshopName?: string;
+    // سعر الكشف بالقرش (5000 = 50 جنيه) — بيظهر للعميل قبل ما الصنايعي يوصل
+    @IsOptional() @IsInt() @Min(0) @Max(1000000) visitPrice?: number;
 
     // محل
     @IsOptional() @IsString() @MaxLength(120) shopName?: string;

@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProviderProfileDto } from './dto/update-profile.dto';
 
 const publicSelect = {
-    id: true, bio: true, workshopName: true, workingHours: true, areaText: true, priceMode: true, ratingAvg: true, jobsCount: true,
+    id: true, bio: true, workshopName: true, workingHours: true, areaText: true, priceMode: true, visitPrice: true, ratingAvg: true, jobsCount: true,
     user: { select: { name: true } },
     trades: { select: { trade: { select: { slug: true, nameAr: true } } } },
     areas: { select: { area: { select: { slug: true, nameAr: true } } } },
@@ -39,6 +39,7 @@ export class ProvidersService {
                 areaText: r.areaText,
                 bio: r.bio,
                 priceMode: r.priceMode,
+                visitPrice: r.visitPrice,
                 ratingAvg: r.ratingAvg,
                 jobsCount: r.jobsCount,
                 trades: r.trades.map((t) => t.trade),
@@ -61,7 +62,7 @@ export class ProvidersService {
             where: { userId },
             select: {
                 id: true, status: true, available: true, bio: true, workshopName: true, workingHours: true, areaText: true, priceMode: true,
-                ratingAvg: true, jobsCount: true, approvedAt: true,
+                visitPrice: true, ratingAvg: true, jobsCount: true, approvedAt: true,
                 trades: { select: { trade: { select: { slug: true, nameAr: true } } } },
                 areas: { select: { area: { select: { slug: true, nameAr: true } } } },
             },
@@ -103,6 +104,7 @@ export class ProvidersService {
                     workingHours: dto.workingHours ?? undefined,
                     areaText: dto.areaText ?? undefined,
                     priceMode: dto.priceMode ?? undefined,
+                    visitPrice: dto.visitPrice ?? undefined,
                 },
             });
             if (tradeIds) {

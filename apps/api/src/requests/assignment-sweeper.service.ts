@@ -71,15 +71,29 @@ export class AssignmentSweeperService implements OnModuleInit, OnModuleDestroy {
                     a.provider.userId,
                     'assignment.expired',
                     'مهلة العرض خلصت',
-                    `الطلب ${a.request.code} اتحول لصنايعي تاني لأن ماردتش في الوقت.`,
+                    `الطلب ${a.request.code} قفل عندك لأن ماردتش في الوقت.`,
                     { requestId: a.requestId, code: a.request.code },
                 );
 
-                const routing = await this.requests.assignOne(a.requestId);
+                const routing = await this.requests.afterAssignmentClosed(a.requestId);
                 if (routing.matched) rerouted++;
             }
 
-            if (expired > 0) this.logger.log(`sweep: ${expired} عرض منتهي، ${rerouted} اتعاد توجيههم`);
+            // طلبات لسه بتدور ومفيش حد مستني ردها: بنحاول نبعت تاني لأي صنايعي اتاح أو اتضاف بعد كده
+            const orphans = await this.prisma.request.findMany({
+                where: { status: 'SEARCHING', assignments: { none: { status: 'OFFERED' } } },
+                select: { id: true },
+                orderBy: { createdAt: 'asc' },
+                take: 50,
+            });
+            for (const o of orphans) {
+                const routing = await this.requests.afterAssignmentClosed(o.id);
+                if (routing.matched) rerouted++;
+            }
+
+            if (expired > 0 || orphans.length > 0) {
+                this.logger.log(`sweep: ${expired} عرض منتهي، ${rerouted} اتعاد توجيههم، ${orphans.length} طلب مفتوح`);
+            }
             return { skipped: false, expired, rerouted };
         } finally {
             this.running = false;

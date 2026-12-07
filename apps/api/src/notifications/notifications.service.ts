@@ -4,6 +4,7 @@ import { PushService } from '../push/push.service';
 
 export type NotificationKind =
     | 'request.assigned'
+    | 'request.claimed'
     | 'offer.received'
     | 'offer.accepted'
     | 'request.on_way'

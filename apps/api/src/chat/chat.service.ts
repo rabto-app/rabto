@@ -84,8 +84,22 @@ export class ChatService {
             select: { id: true, body: true, sentAt: true },
         });
 
-        const target = as === 'CUSTOMER' ? request.assignedProviderId : request.customerId;
-        if (target) {
+        // العميل بيبلغ اللي مستلم الطلب، ولو محدش استلمه بعد بيبلغ كل اللي الطلب مفتوح عندهم
+        let targets: string[] = [];
+        if (as === 'CUSTOMER') {
+            if (request.assignedProviderId) {
+                targets = [request.assignedProviderId];
+            } else {
+                const open = await this.prisma.requestAssignment.findMany({
+                    where: { requestId: request.id, status: 'OFFERED' },
+                    select: { provider: { select: { userId: true } } },
+                });
+                targets = open.map((a) => a.provider.userId);
+            }
+        } else {
+            targets = [request.customerId];
+        }
+        for (const target of targets) {
             await this.notifications.push(
                 target,
                 'message.received',

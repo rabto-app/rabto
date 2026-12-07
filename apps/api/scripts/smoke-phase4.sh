@@ -40,11 +40,11 @@ R1=$(bf "d['id']"); APROF=$(bf "d['assignments'][0]['provider']['id']")
 case "$APROF" in "$P1PROF") PTOK=$P1TOK; ANAME="أسطى سباكة ١"; OTOK=$P2TOK; ONAME="أسطى سباكة ٢";; *) PTOK=$P2TOK; ANAME="أسطى سباكة ٢"; OTOK=$P1TOK; ONAME="أسطى سباكة ١";; esac
 echo "    الطلب اتوجه لـ: $ANAME"
 check "assigned provider notification kind" request.assigned "$(notif "$PTOK" "[n['kind'] for n in d][0]")"
-check "assigned provider notification title" "طلب جديد وصلك" "$(notif "$PTOK" "d[0]['title']")"
+check "assigned provider notification title" "طلب جديد في منطقتك" "$(notif "$PTOK" "d[0]['title']")"
 check "notification payload has request id" "$R1" "$(notif "$PTOK" "d[0]['payload']['requestId']")"
-check "other provider has no notification" 0 "$(notif "$OTOK" "len(d)")"
-check "unread count for assigned provider" 1 "$(notif "$PTOK" "len([n for n in d if n['readAt'] is None])")"
-C=$(code "$BASE/notifications" -H "Authorization: Bearer $PTOK"); check "unreadCount field" 1 "$(bf "d['unreadCount']")"
+check "other matched provider also notified" True "$(notif "$OTOK" "len([n for n in d if n['kind']=='request.assigned'])>=1")"
+check "unread count for assigned provider (اعتماد + طلب)" 2 "$(notif "$PTOK" "len([n for n in d if n['readAt'] is None])")"
+C=$(code "$BASE/notifications" -H "Authorization: Bearer $PTOK"); check "unreadCount field" 2 "$(bf "d['unreadCount']")"
 
 echo "== 2) إشعار العميل لما يوصله عرض سعر"
 C=$(code -X POST "$BASE/requests/$R1/offers" -H "Authorization: Bearer $PTOK" -H 'Content-Type: application/json' -d '{"amount":18000,"note":"تصليح السخان","etaMinutes":45}')
@@ -64,7 +64,7 @@ C=$(code -X POST "$BASE/notifications/not-a-uuid/read" -H "Authorization: Bearer
 echo "== 4) تعليم الإشعارات كمقروءة"
 C=$(code -X POST "$BASE/notifications/$NID/read" -H "Authorization: Bearer $PTOK"); check "mark one read" 201 "$C"
 check "updated rows" 1 "$(bf "d['updated']")"
-C=$(code "$BASE/notifications" -H "Authorization: Bearer $PTOK"); check "unread after read" 0 "$(bf "d['unreadCount']")"
+C=$(code "$BASE/notifications" -H "Authorization: Bearer $PTOK"); check "unread after read" 1 "$(bf "d['unreadCount']")"
 C=$(code -X POST "$BASE/notifications/read-all" -H "Authorization: Bearer $CTOK"); check "read all" 201 "$C"
 C=$(code "$BASE/notifications?unread=1" -H "Authorization: Bearer $CTOK"); check "فلتر غير المقروء" 0 "$(bf "d['count']")"
 
@@ -76,7 +76,7 @@ check "provider notified of acceptance" offer.accepted "$(notif "$PTOK" "d[0]['k
 echo "== 6) حالات التنفيذ: في الطريق → شغال → خلص"
 C=$(code -X POST "$BASE/requests/$R1/working" -H "Authorization: Bearer $PTOK"); check "working قبل on-way" 409 "$C"
 C=$(code -X POST "$BASE/requests/$R1/on-way" -H "Authorization: Bearer $CTOK"); check "العميل يحرك الحالة" 403 "$C"
-C=$(code -X POST "$BASE/requests/$R1/on-way" -H "Authorization: Bearer $OTOK"); check "صنايعي مش مخصص يحرك الحالة" 404 "$C"
+C=$(code -X POST "$BASE/requests/$R1/on-way" -H "Authorization: Bearer $OTOK"); check "صنايعي مطابق بس مش مستلم يحرك الحالة" 403 "$C"
 C=$(code -X POST "$BASE/requests/$R1/on-way" -H "Authorization: Bearer $PTOK"); check "on-way" 201 "$C"
 check "status ON_WAY" ON_WAY "$(bf "d['status']")"
 check "customer notified on_way" request.on_way "$(notif "$CTOK" "d[0]['kind']")"

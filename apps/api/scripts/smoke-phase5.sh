@@ -11,6 +11,7 @@ code() { curl -s -o "$BODY" -w '%{http_code}' "$@"; }
 bf() { python3 -c "import json;d=json.load(open('$BODY'));print($1)" 2>/dev/null; }
 login() { curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"password\":\"$2\"}" | python3 -c "import sys,json;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null; }
 notifkind() { curl -s "$BASE/notifications" -H "Authorization: Bearer $1" | python3 -c "import sys,json;print([n['kind'] for n in json.load(sys.stdin)['notifications']][0])" 2>/dev/null; }
+notifhas() { curl -s "$BASE/notifications" -H "Authorization: Bearer $1" | python3 -c "import sys,json;print('$2' in [n['kind'] for n in json.load(sys.stdin)['notifications']])" 2>/dev/null; }
 
 register_provider() { # $1 email $2 name $3 areas json -> R_TOK R_PROF
   local c
@@ -70,7 +71,7 @@ check "الصنايعي يرد" 201 "$C"
 C=$(code "$BASE/requests/$R1/messages" -H "Authorization: Bearer $C1"); check "العميل يقرا الرد" 200 "$C"
 check "عدد الرسايل 2" 2 "$(bf "d['count']")"
 check "ترتيب الرسايل" "['CUSTOMER', 'PROVIDER']" "$(bf "[m['sender']['role'] for m in d['messages']]")"
-check "إشعار للصنايعي بالرسالة" message.received "$(notifkind "$P1TOK")"
+check "إشعار للصنايعي بالرسالة" True "$(notifhas "$P1TOK" message.received)"
 check "إشعار للعميل بالرد" message.received "$(notifkind "$C1")"
 
 echo "== 3) الشات مقفول على طرفي الطلب"
@@ -129,8 +130,7 @@ C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $C1" -H 'Content-Typ
 check "طلب جديد في المعابدة" 201 "$C"
 R3=$(bf "d['id']")
 check "مرشحين اتنين" 2 "$(bf "d['routing']['candidatesConsidered']")"
-check "التوجيه راح للأعلى تقييم" "$P1PROF" "$(bf "d['assignments'][0]['provider']['id']")"
-check "اسم الصنايعي المختار" "أسطى سباكة ١" "$(bf "d['routing']['providerName']")"
+check "الطلب اتوزع على الاتنين (بث)" 2 "$(bf "len([a for a in d['assignments'] if a['status']=='OFFERED'])")"
 C=$(code "$BASE/providers?trade=plumbing&area=maabda"); check "البحث العام" 200 "$C"
 check "الأعلى تقييم أول واحد" "$P1PROF" "$(bf "d['providers'][0]['id']")"
 check "ترتيب البحث بالتقييم" "[5, 2]" "$(bf "[p['ratingAvg'] for p in d['providers']]")"

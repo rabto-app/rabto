@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# المرحلة 3: إنشاء الطلب، توجيهه لصنايعي واحد بس، عرض السعر، وقبول العميل
+# المرحلة 3: إنشاء الطلب، بثه لكل الصنايعية المطابقين، عرض السعر، وقبول العميل
 set -u
 BASE="${BASE:-http://localhost:3000/api/v1}"
 BODY=/tmp/rabto-smoke3-body.json
@@ -46,20 +46,14 @@ check "routing matched" True "$(bf "d['routing']['matched']")"
 check "candidates considered (3 سباكة، النجار مستبعد)" 3 "$(bf "d['routing']['candidatesConsidered']")"
 
 echo "== 2) الطلب اتوجه لصنايعي واحد بس (مش بث لكل الصنايعية)"
-check "assignments count" 1 "$(bf "len(d['assignments'])")"
-ASSIGNED_PROF=$(bf "d['assignments'][0]['provider']['id']")
-ASSIGNED_USER=$(bf "d['assignedProviderId']")
-check "routing provider = assignment provider" "$ASSIGNED_PROF" "$(bf "d['routing']['providerId']")"
-echo "    assigned provider profile: $ASSIGNED_PROF"
+check "assignments count (بث لكل المطابقين)" 3 "$(bf "len(d['assignments'])")"
+check "routing providers" 3 "$(bf "d['routing']['providers']")"
+ASSIGNED_PROF=$P1PROF
+ASSIGNED_TOK=$P1TOK
+echo "    provider under test: $ASSIGNED_PROF"
 
-echo "== 3) باقي الصنايعية مش شايفين الطلب أصلاً"
-case "$ASSIGNED_PROF" in
-  "$P1PROF") OTHER1=$P2TOK; OTHER2=$P3TOK; ASSIGNED_TOK=$P1TOK ;;
-  "$P2PROF") OTHER1=$P1TOK; OTHER2=$P3TOK; ASSIGNED_TOK=$P2TOK ;;
-  *)         OTHER1=$P1TOK; OTHER2=$P2TOK; ASSIGNED_TOK=$P3TOK ;;
-esac
-C=$(code "$BASE/requests/$R1" -H "Authorization: Bearer $OTHER1"); check "غير المخصص يشوف الطلب" 404 "$C"
-C=$(code -X POST "$BASE/requests/$R1/offers" -H "Authorization: Bearer $OTHER1" -H 'Content-Type: application/json' -d '{"amount":20000}'); check "غير المخصص يعرض سعر" 404 "$C"
+echo "== 3) كل الصنايعية المطابقين شايفين الطلب، واللي بره التخصص/المنطقة لأ"
+C=$(code "$BASE/requests/$R1" -H "Authorization: Bearer $P2TOK"); check "صنايعي مطابق تاني يشوف الطلب" 200 "$C"
 C=$(code "$BASE/requests/$R1" -H "Authorization: Bearer $P4TOK"); check "نجار (تخصص مختلف) يشوف الطلب" 404 "$C"
 C=$(code "$BASE/requests/$R1"); check "بدون توكن" 401 "$C"
 C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $ASSIGNED_TOK" -H 'Content-Type: application/json' -d '{"tradeSlug":"plumbing","areaSlug":"maabda","note":"محاولة صنايعي يعمل طلب"}'); check "الصنايعي يعمل طلب" 403 "$C"
@@ -84,25 +78,21 @@ C=$(code -X POST "$BASE/requests/$R1/offers/$OFF1/accept" -H "Authorization: Bea
 check "request status after accept" ACCEPTED "$(bf "d['status']")"
 check "agreed amount" 25000 "$(bf "d['agreedAmount']")"
 check "offer status after accept" ACCEPTED "$(bf "d['offers'][0]['status']")"
-check "assignment status after accept" ACCEPTED "$(bf "d['assignments'][0]['status']")"
+check "assignment status after accept" ACCEPTED "$(bf "[a['status'] for a in d['assignments'] if a['provider']['id']=='$P1PROF'][0]")"
 C=$(code -X POST "$BASE/requests/$R1/offers/$OFF1/accept" -H "Authorization: Bearer $CTOK"); check "قبول تاني لنفس العرض" 409 "$C"
 C=$(code -X POST "$BASE/requests/$R1/offers" -H "Authorization: Bearer $ASSIGNED_TOK" -H 'Content-Type: application/json' -d '{"amount":40000}'); check "عرض جديد بعد القبول" 409 "$C"
 
-echo "== 7) صنايعي يرفض → الطلب بيتوجه لصنايعي تاني واحد بس"
+echo "== 7) صنايعي يرفض → الطلب بيفضل مفتوح لباقي الصنايعية"
 C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-Type: application/json' \
   -d '{"tradeSlug":"plumbing","areaSlug":"maabda","note":"سيفون بايظ في الحمام"}')
 check "second request" 201 "$C"
-R2=$(bf "d['id']"); R2PROF=$(bf "d['assignments'][0]['provider']['id']")
-case "$R2PROF" in "$P1PROF") R2TOK=$P1TOK;; "$P2PROF") R2TOK=$P2TOK;; *) R2TOK=$P3TOK;; esac
-C=$(code -X POST "$BASE/requests/$R2/decline" -H "Authorization: Bearer $R2TOK" -H 'Content-Type: application/json' -d '{"reason":"مش فاضي النهاردة"}')
+R2=$(bf "d['id']")
+check "second request broadcast to 3" 3 "$(bf "len(d['assignments'])")"
+C=$(code -X POST "$BASE/requests/$R2/decline" -H "Authorization: Bearer $P1TOK" -H 'Content-Type: application/json' -d '{"reason":"مش فاضي النهاردة"}')
 check "decline" 201 "$C"
 check "reroutes" 1 "$(bf "d['reroutes']")"
-check "re-routing matched" True "$(bf "d['routing']['matched']")"
-NEWPROF=$(bf "d['routing']['providerId']")
-[ "$NEWPROF" != "$R2PROF" ] && echo "PASS  الطلب اتحول لصنايعي مختلف" && PASS=$((PASS+1)) || { echo "FAIL  الطلب اتحول لصنايعي مختلف"; FAIL=$((FAIL+1)); }
-check "assignments count after reroute" 2 "$(bf "len(d['assignments'])")"
-check "open assignments after reroute" 1 "$(bf "len([a for a in d['assignments'] if a['status']=='OFFERED'])")"
-check "declined assignment kept" DECLINED "$(bf "[a['status'] for a in d['assignments'] if a['provider']['id']=='$R2PROF'][0]")"
+check "open assignments after one decline" 2 "$(bf "len([a for a in d['assignments'] if a['status']=='OFFERED'])")"
+check "declined assignment kept" DECLINED "$(bf "[a['status'] for a in d['assignments'] if a['provider']['id']=='$P1PROF'][0]")"
 
 echo "== 8) كل الصنايعية يرفضوا → الطلب بيفضل مستني ومفيش توجيه"
 C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-Type: application/json' \
@@ -110,10 +100,7 @@ C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-T
 check "third request" 201 "$C"
 R3=$(bf "d['id']")
 n=0
-while [ "$n" -lt 4 ]; do
-  P=$(bf "d['routing']['providerId']")
-  if [ -z "$P" ] || [ "$P" = "None" ]; then break; fi
-  case "$P" in "$P1PROF") T=$P1TOK;; "$P2PROF") T=$P2TOK;; "$P3PROF") T=$P3TOK;; *) break;; esac
+for T in "$P1TOK" "$P2TOK" "$P3TOK"; do
   C=$(code -X POST "$BASE/requests/$R3/decline" -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d '{"reason":"مش متاح"}')
   n=$((n+1))
 done
@@ -137,8 +124,7 @@ echo "== 10) العميل يلغي الطلب"
 C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-Type: application/json' \
   -d '{"tradeSlug":"plumbing","areaSlug":"maabda","note":"تسريب مياه تحت الحوض"}')
 check "fourth request" 201 "$C"
-R5=$(bf "d['id']"); R5PROF=$(bf "d['assignments'][0]['provider']['id']")
-case "$R5PROF" in "$P1PROF") R5TOK=$P1TOK;; "$P2PROF") R5TOK=$P2TOK;; *) R5TOK=$P3TOK;; esac
+R5=$(bf "d['id']"); R5TOK=$P1TOK
 C=$(code -X POST "$BASE/requests/$R5/cancel" -H "Authorization: Bearer $CTOK2" -H 'Content-Type: application/json' -d '{}'); check "عميل تاني يلغي" 404 "$C"
 C=$(code -X POST "$BASE/requests/$R5/offers" -H "Authorization: Bearer $R5TOK" -H 'Content-Type: application/json' -d '{"amount":15000}')
 C=$(code -X POST "$BASE/requests/$R5/cancel" -H "Authorization: Bearer $CTOK" -H 'Content-Type: application/json' -d '{"reason":"صلحتها لوحدي"}')
@@ -146,7 +132,7 @@ check "cancel" 201 "$C"
 check "status after cancel" CANCELLED "$(bf "d['status']")"
 check "cancel reason" "صلحتها لوحدي" "$(bf "d['cancelReason']")"
 check "offers rejected on cancel" REJECTED "$(bf "d['offers'][0]['status']")"
-check "assignment closed on cancel" DECLINED "$(bf "d['assignments'][0]['status']")"
+check "assignments closed on cancel" True "$(bf "all(a['status']=='DECLINED' for a in d['assignments'])")"
 
 echo "== 11) بيانات غلط"
 C=$(code -X POST "$BASE/requests" -H "Authorization: Bearer $CTOK" -H 'Content-Type: application/json' -d '{"tradeSlug":"not-a-trade","areaSlug":"maabda","note":"تجربة"}'); check "تخصص غلط" 400 "$C"

@@ -188,6 +188,8 @@ model ProviderProfile {
   workingHours String?
   areaText     String?
   priceMode    PriceMode      @default(FIXED)
+  // سعر الكشف اللي الصنايعي بيعلنه، بالقرش (5000 = 50 جنيه)
+  visitPrice   Int?
   status       ProviderStatus @default(PENDING)
   available    Boolean        @default(true)
   ratingAvg    Float          @default(0)

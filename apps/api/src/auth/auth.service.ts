@@ -108,6 +108,7 @@ export class AuthService {
                                   status: 'PENDING',
                                   workshopName: dto.workshopName?.trim() || null,
                                   workingHours: hours,
+                                  visitPrice: dto.visitPrice ?? null,
                                   trades: { create: tradeIds.map((tradeId) => ({ tradeId })) },
                                   areas: { create: areaIds.map((areaId) => ({ areaId })) },
                               },
