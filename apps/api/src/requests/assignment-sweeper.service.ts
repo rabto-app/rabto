@@ -79,20 +79,20 @@ export class AssignmentSweeperService implements OnModuleInit, OnModuleDestroy {
                 if (routing.matched) rerouted++;
             }
 
-            // طلبات لسه بتدور ومفيش حد مستني ردها: بنحاول نبعت تاني لأي صنايعي اتاح أو اتضاف بعد كده
-            const orphans = await this.prisma.request.findMany({
-                where: { status: 'SEARCHING', assignments: { none: { status: 'OFFERED' } } },
+            // كل طلب لسه بيدور: بنشوف لو في صنايعي جديد أو حد فاتته المهلة يستحق يوصله تاني
+            const searching = await this.prisma.request.findMany({
+                where: { status: 'SEARCHING' },
                 select: { id: true },
                 orderBy: { createdAt: 'asc' },
                 take: 50,
             });
-            for (const o of orphans) {
-                const routing = await this.requests.afterAssignmentClosed(o.id);
+            for (const o of searching) {
+                const routing = await this.requests.broadcast(o.id);
                 if (routing.matched) rerouted++;
             }
 
-            if (expired > 0 || orphans.length > 0) {
-                this.logger.log(`sweep: ${expired} عرض منتهي، ${rerouted} اتعاد توجيههم، ${orphans.length} طلب مفتوح`);
+            if (expired > 0 || rerouted > 0) {
+                this.logger.log(`sweep: ${expired} عرض منتهي، ${rerouted} اتعاد توجيههم، ${searching.length} طلب مفتوح`);
             }
             return { skipped: false, expired, rerouted };
         } finally {

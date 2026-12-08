@@ -250,6 +250,8 @@ model Request {
   agreedAmount       Int?
   cancelReason       String?
   reroutes           Int           @default(0)
+  // كام مرة الطلب اتبعت للسوق (أول بث + إعادات البث بعد المهلة)
+  broadcasts         Int           @default(0)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   closedAt           DateTime?

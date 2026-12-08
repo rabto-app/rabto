@@ -123,6 +123,23 @@ if (MODE === 'FIRST_TAKER') {
     check('claim refused without a visit price', 400, claim6.status);
     check('refusal says why', true, /سعر الكشف/.test(String(claim6.json?.message || '')));
 
+    // الصنايعي يوقف الطلبات بنفسه
+    const off = await call('PUT', '/providers/me', { token: P2.token, body: { available: false } });
+    check('provider goes unavailable', 200, off.status);
+    check('unavailable flag saved', false, off.json?.available);
+    const r7 = await call('POST', '/requests', { token: CTOK, body: { tradeSlug: 'electrical', areaSlug: 'maabda', note: 'تجربة الإيقاف', timing: 'now' } });
+    check('request while one provider is off', 201, r7.status);
+    check('unavailable provider not broadcast to', false, (r7.json?.assignments || []).map((a) => a.provider.id).includes(P2.profileId));
+    const claimOff = await call('POST', `/requests/${r7.json.id}/claim`, { token: P2.token });
+    check('unavailable provider cannot claim it', 404, claimOff.status);
+    await call('PUT', '/providers/me', { token: P1.token, body: { available: false } });
+    const claimOff2 = await call('POST', `/requests/${r7.json.id}/claim`, { token: P1.token });
+    check('offline provider refused on an open request', 400, claimOff2.status);
+    await call('PUT', '/providers/me', { token: P1.token, body: { available: true } });
+    const claimOn = await call('POST', `/requests/${r7.json.id}/claim`, { token: P1.token });
+    check('back online and claims', 201, claimOn.status);
+    await call('PUT', '/providers/me', { token: P2.token, body: { available: true } });
+
     const offerTry = await call('POST', `/requests/${id1}/offers`, { token: P2.token, body: { amount: 9000 } });
     check('offers closed while first-taker runs', 400, offerTry.status);
 } else {
@@ -143,10 +160,15 @@ if (MODE === 'FIRST_TAKER') {
 if (SHORT_TTL) {
     const r2 = await call('POST', '/requests', { token: CTOK, body: { tradeSlug: 'electrical', areaSlug: 'maabda', note: 'تجربة المهلة', timing: 'now' } });
     check('second request created', 201, r2.status);
-    await sleep(5000);
+    const firstWindow = (r2.json?.assignments || []).map((a) => a.expiresAt);
+    const sentCount = (r2.json?.assignments || []).length;
+    await sleep(6000);
     await call('POST', '/admin/assignments/sweep', { token: ATOK });
     const d2 = await call('GET', '/requests/' + r2.json.id, { token: CTOK });
-    check('nobody open after the window', 0, (d2.json?.assignments || []).filter((a) => a.status === 'OFFERED').length);
+    const open2 = (d2.json?.assignments || []).filter((a) => a.status === 'OFFERED');
+    check('request re-armed to the same providers', sentCount, open2.length);
+    check('fresh window after re-arm', true, open2.every((a) => new Date(a.expiresAt) > new Date(firstWindow[0])));
+    check('nobody lost their row', sentCount, (d2.json?.assignments || []).length);
     check('request still searching', 'SEARCHING', d2.json?.status);
 
     const P5 = await makeProvider({ phone: '01000000095', name: 'صنايعي هـ', tradeSlug: 'electrical', areaSlug: 'maabda', visitPrice: 5500 });
@@ -155,7 +177,7 @@ if (SHORT_TTL) {
     const p5jobs = await call('GET', '/requests/me', { token: P5.token });
     check('new provider picked up the open request', 1, (p5jobs.json?.requests || []).filter((r) => r.id === r2.json.id).length);
     const p1again = await call('GET', '/requests/me', { token: P1.token });
-    check('no duplicate for an old provider', 0, (p1again.json?.requests || []).filter((r) => r.id === r2.json.id && r.assignmentStatus === 'OFFERED').length);
+    check('old provider keeps one row for it', 1, (p1again.json?.requests || []).filter((r) => r.id === r2.json.id).length);
 }
 
 // ===== 5) الواجهة: الصنايعي بيشوف الزرار والعميل بيشوف سعر الكشف =====
@@ -197,7 +219,7 @@ if (WITH_UI && MODE === 'FIRST_TAKER') {
     check('jobs tab shows the visit price', true, /سعر الكشف بتاعك/.test(jobsText));
     await shot(prov, '01-provider-jobs-claim');
 
-    await prov.evaluate(() => document.querySelector('[data-take]').click());
+    await prov.evaluate((id) => document.querySelector(`[data-take="${id}"]`).click(), r3.json.id);
     await sleep(2000);
     const afterClaim = await body(prov);
     check('provider lands on the claimed request', true, /أنا في الطريق/.test(afterClaim));
@@ -206,12 +228,24 @@ if (WITH_UI && MODE === 'FIRST_TAKER') {
 
     const cus = await newPage();
     await login(cus, '01000000020');
-    await cus.evaluate((id) => document.querySelector(`[data-open="${id}"]`)?.click(), r3.json.id);
-    await sleep(1500);
+    await cus.waitForSelector(`[data-open="${r3.json.id}"]`, { timeout: 15000 });
+    await cus.click(`[data-open="${r3.json.id}"]`);
+    await cus.waitForFunction(() => /سعر الكشف|بنبلغ/.test(document.body.innerText), { timeout: 15000 });
+    await sleep(800);
     const cusText = await body(cus);
     check('customer sees the visit price', true, /سعر الكشف/.test(cusText));
     check('customer sees the provider', true, /الصنايعي:/.test(cusText));
     await shot(cus, '03-customer-sees-price');
+
+    // شاشة الملف: مفتاح الاستلام
+    await prov.evaluate(() => { [...document.querySelectorAll('#tabs a')].find((x) => x.dataset.tab === 'profile').click(); });
+    await sleep(1500);
+    check('profile has the availability switch', true, /الاستلام/.test(await body(prov)));
+    await shot(prov, '04-provider-availability');
+    await prov.click('#p-avail');
+    await sleep(1800);
+    check('switch flips to unavailable', true, /مش متاح/.test(await body(prov)));
+    await shot(prov, '05-provider-unavailable');
 
     check('no page errors in the app', 0, errors.length);
     if (errors.length) console.log(errors.join('\n'));

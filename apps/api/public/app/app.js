@@ -553,12 +553,13 @@ async function sendMessage(id) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-async function pendingNotice() {
+async function pendingNotice(me) {
   try {
-    const me = await api('/providers/me');
+    me = me || await api('/providers/me');
     if (me.status === 'PENDING') return `<div class="item notice"><div class="title">حسابك مستني موافقة الإدارة</div>
       <div class="muted">استلمنا بياناتك (تخصصك ومناطق شغلك). الإدارة بتراجعها، وبعد الاعتماد الطلبات المناسبة ليك هتظهر هنا في تبويب «الشغل». مفيش حاجة مطلوبة منك دلوقتي.</div></div>`;
     if (me.status === 'REJECTED') return `<div class="item notice"><div class="title">الحساب اترفض</div><div class="muted">كلّم الإدارة لو حابب تعرف السبب.</div></div>`;
+    if (me.available === false) return `<div class="item notice"><div class="title">إنت مش متاح دلوقتي</div><div class="muted">الطلبات الجديدة مش بتوصلك. من تبويب «ملفي» تقدر ترجع متاح في أي وقت.</div></div>`;
   } catch {}
   return '';
 }
@@ -566,7 +567,8 @@ async function pendingNotice() {
 async function screenJobs() {
   loading();
   try {
-    const notice = await pendingNotice();
+    const me = await api('/providers/me').catch(() => null);
+    const notice = await pendingNotice(me);
     const data = await api('/requests/me');
     const rows = data.requests || [];
     const mode = data.routingMode || 'FIRST_TAKER';
@@ -618,6 +620,10 @@ async function screenProviderProfile() {
       <div class="item"><div class="title">مناطق شغلي</div>
         ${areaMultiHtml('p-area')}
       </div>
+      <div class="item"><div class="title">الاستلام</div>
+        <div class="muted" id="p-avail-note">${me.available === false ? 'إنت مش متاح دلوقتي — مفيش طلبات جديدة بتوصلك.' : 'إنت متاح — أي طلب في تخصصك ومنطقتك بيوصلك.'}</div>
+        <button class="btn ${me.available === false ? 'ghost' : 'primary'} small" id="p-avail" style="margin-top:8px">${me.available === false ? 'رجّعني متاح للشغل' : 'وقّف الطلبات دلوقتي'}</button>
+      </div>
       <div class="item"><div class="title">بيانات الورشة</div>
         <label class="muted">اسم الورشة</label><input id="p-workshop" value="${esc(me.workshopName || '')}" />
         <label class="muted">مواعيد الشغل</label><input id="p-hours" value="${esc(me.workingHours || '')}" placeholder="مثال: كل يوم من 9 لـ 9، الجمعة إجازة" />
@@ -625,6 +631,14 @@ async function screenProviderProfile() {
         <input id="p-visit" type="number" min="0" inputmode="numeric" value="${me.visitPrice == null ? '' : Math.round(me.visitPrice / 100)}" placeholder="مثال: 50" /></div>
       <button class="btn primary" id="save-profile">حفظ الملف</button>`;
     const readProfileAreas = areaMultiWire('p-area', myAreas);
+    $('#p-avail').onclick = async () => {
+      const next = me.available === false;
+      try {
+        await api('/providers/me', { method: 'PUT', body: { available: next } });
+        toast(next ? 'رجعت متاح للشغل' : 'وقفت الطلبات — تقدر ترجع في أي وقت', 'ok');
+        screenProviderProfile();
+      } catch (e) { toast(e.message, 'err'); }
+    };
     $('#save-profile').onclick = async () => {
       const tradeSlugs = Array.from(document.querySelectorAll('#t-chips .chip.on')).map((c) => c.dataset.t);
       const picked = readProfileAreas();

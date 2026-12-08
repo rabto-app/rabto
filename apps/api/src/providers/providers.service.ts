@@ -105,6 +105,7 @@ export class ProvidersService {
                     areaText: dto.areaText ?? undefined,
                     priceMode: dto.priceMode ?? undefined,
                     visitPrice: dto.visitPrice ?? undefined,
+                    available: dto.available ?? undefined,
                 },
             });
             if (tradeIds) {
